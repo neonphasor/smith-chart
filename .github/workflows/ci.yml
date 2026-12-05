@@ -44,13 +44,12 @@ jobs:
   # Runs the same scripted session against this PR and against its base commit
   # in the same browser, and lists every difference in readouts, exported files
   # and canvas pixels. A pure refactor should report 0 differences; a bug fix or
-  # feature will (and should) list the steps it changes. Informational, so it
-  # never blocks a merge: read its summary.
+  # feature will (and should) list the steps it changes. Informational: it stays
+  # green when differences are found, so read its summary.
   behaviour-diff:
     name: Behaviour diff vs base
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,9 +63,14 @@ jobs:
       - name: Check out the base commit
         run: git worktree add ../base ${{ github.event.pull_request.base.sha }}
       - name: Compare
+        # Differences (exit 1) are expected for bug fixes and features, so they
+        # keep this check green and are listed in the summary. Only a broken
+        # comparison (exit 3) fails it.
         run: |
-          set -o pipefail
-          node test/e2e/compare.js ../base . | tee diff.txt
+          code=0
+          node test/e2e/compare.js ../base . > diff.txt 2>&1 || code=$?
+          cat diff.txt
+          [ "$code" -le 1 ]
       - name: Summary
         if: always()
         run: |

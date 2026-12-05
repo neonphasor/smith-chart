@@ -3,7 +3,7 @@ import { dbToRho, gToZ, rhoToDb, rhoToVswr, vswrToRho } from '../rf/complex.js';
 import { parseTouchstone, toS1P, toS2P } from '../rf/touchstone.js';
 import { hitNode, traceAt } from './chain.js';
 import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnDeleteTarget, btnMarkTarget, btnQClose, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, cmComponents, cmParams, cmQEdit, cmTargetEdit, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
-import { RES_NAMES, drawGrid, setQValue } from './grid.js';
+import { RES_NAMES, drawGrid, parseQ, setQValue } from './grid.js';
 import { clearQHot, clearTargetHot, commitPreview, handleQDwell, handleTargetDwell, markedCircles, qUnderCursor, refreshAll, setArmed, setTargetRho, setTraceHot, targetAt } from './interaction.js';
 import { cancelScheduledRender, renderOverlay, scheduleRender } from './overlay.js';
 import { compUsesZc, computeS11Sweep, computeS2PSweep, getZ0, sweepFrequencies } from './params.js';
@@ -219,8 +219,49 @@ export function bindEvents() {
       lastShiftClickTime = now;
     }
   });
+  // Wheel over the chart while a line/stub is armed or being dragged changes
+  // its Zc (±5 Ω, Shift ±1 Ω); over a grabbed constant-Q circle it changes Q
+  // (±0.5, Shift ±0.1). Returns true if it adjusted something.
+  function wheelAdjust(e) {
+    const st = e.deltaY < 0 ? 1 : -1;
+    // 1) dragging the node of a placed line/stub
+    if (S.dragging && S.dragging.index != null && compUsesZc(S.comps[S.dragging.index].id)) {
+      const entry = S.comps[S.dragging.index];
+      entry.zc = Math.max(1, Math.min(1000, Math.round(entry.zc + st * (e.shiftKey ? 1 : 5))));
+      if (S.lastMouse) renderOverlay(S.lastMouse);
+      refreshTip(e.clientX, e.clientY);
+      return true;
+    }
+    // 2) a line/stub armed for placement
+    if (S.armedId && compUsesZc(S.armedId)) {
+      let zc = parseFloat(stubZcIn.value) || getZ0();
+      zc = Math.max(1, Math.min(1000, Math.round(zc + st * (e.shiftKey ? 1 : 5))));
+      stubZcIn.value = zc;
+      if (S.lastMouse) renderOverlay(S.lastMouse);
+      refreshTip(e.clientX, e.clientY);
+      return true;
+    }
+    // 3) a grabbed constant-Q circle
+    if (S.qHotIndex >= 0) {
+      const qs = parseQ();
+      if (qs[S.qHotIndex] != null) {
+        const q = qs[S.qHotIndex] + st * (e.shiftKey ? 0.1 : 0.5);
+        qs[S.qHotIndex] = Math.max(0.1, Math.round(q * 10) / 10);
+        qValIn.value = qs.join(', ');
+        drawGrid();
+        if (S.lastMouse) renderOverlay(S.lastMouse);
+        refreshTip(e.clientX, e.clientY);
+      }
+      return true;
+    }
+    return false;
+  }
+
   hoverCanvas.addEventListener('wheel', function (e) {
     e.preventDefault();
+    // The wheel adjusts whatever the tooltip says it adjusts ("scroll to
+    // change"), and only zooms the chart when nothing is being adjusted.
+    if (wheelAdjust(e)) return;
     const zoomFactor = e.deltaY < 0 ? 1.1 : (1 / 1.1);
     
     const rect = hoverCanvas.getBoundingClientRect();
@@ -359,7 +400,7 @@ export function bindEvents() {
         syncLoad();
         refreshAll();
       } else {
-        alert('Could not parse valid S-parameter data from this file.');
+        alert(res.error || 'Could not parse valid S-parameter data from this file.');
       }
     };
     reader.readAsText(file);

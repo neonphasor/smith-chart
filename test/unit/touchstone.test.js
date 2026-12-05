@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  touchstoneComplex, inferPorts, parseTouchstone, interpolateSParam, loadZAtFreq, toS1P, toS2P,
+  touchstoneComplex, inferPorts, parseTouchstone, interpolateSParam, loadZAtFreq, toS1P, toS2P, freqOutOfRange,
 } from '../../js/smith/rf/touchstone.js';
 import { close, closeC } from './helpers.js';
 
@@ -92,16 +92,86 @@ test('S1P and S2P writers round-trip through the parser', () => {
   close(r2.data[1].f, 2e9, 0);
 });
 
-// ---- Known bugs, pinned so the fix is a deliberate, visible change ----
-test('KNOWN BUG: a noise-parameter block after 2-port data is read as S-data', () => {
+// Regression: the noise block of an amplifier .s2p used to be read as extra
+// S-parameter records.
+test('a v1 2-port noise-parameter block ends the network data', () => {
   const text = [
     '# GHz S RI R 50',
     '1 0.1 0 0.9 0 0.9 0 0.2 0',
-    '2 0.1 0 0.9 0 0.9 0 0.2 0',
+    '2 0.15 0 0.9 0 0.9 0 0.25 0',
     '! noise parameters: f NFmin |Γopt| ∠Γopt Rn',
     '1 0.5 0.3 40 0.2',
     '2 0.6 0.3 50 0.2',
   ].join('\n');
   const r = parseTouchstone(text, 2);
-  assert.equal(r.data.length, 3, 'today the 10 noise numbers become a bogus third record');
+  assert.deepEqual(r.data.map((d) => d.f), [1e9, 2e9]);
+  closeC(r.data[1].diag[1], { re: 0.25, im: 0 });
+});
+
+test('a v2.0 [Noise Data] section ends the network data', () => {
+  const text = [
+    '[Version] 2.0', '# GHz S RI R 50', '[Number of Ports] 2', '[Two-Port Data Order] 12_21',
+    '[Number of Frequencies] 1', '[Network Data]',
+    '1 0.1 0 0.9 0 0.9 0 0.2 0',
+    '[Noise Data]', '1 0.5 0.3 40 0.2', '[End]',
+  ].join('\n');
+  const r = parseTouchstone(text, 0);
+  assert.equal(r.nPorts, 2);
+  assert.equal(r.data.length, 1);
+  closeC(r.data[0].diag[1], { re: 0.2, im: 0 });
+});
+
+// Regression: Y- and Z-parameter files used to be read as if they were S.
+test('1-port Z and Y files are converted to S (v1 values are normalized to R)', () => {
+  // z = 2 → Γ = 1/3 ; y = 0.5 → z = 2 → Γ = 1/3
+  closeC(parseTouchstone('# GHz Z RI R 50\n1 2 0\n', 1).data[0].diag[0], { re: 1 / 3, im: 0 }, 1e-12);
+  closeC(parseTouchstone('# GHz Y RI R 50\n1 0.5 0\n', 1).data[0].diag[0], { re: 1 / 3, im: 0 }, 1e-12);
+  // z = j1 → Γ = j
+  closeC(parseTouchstone('# GHz Z RI R 50\n1 0 1\n', 1).data[0].diag[0], { re: 0, im: 1 }, 1e-12);
+  assert.equal(parseTouchstone('# GHz Z RI R 50\n1 2 0\n', 1).param, 'Z');
+});
+
+test('v2.0 Z and Y values are in ohms / siemens, not normalized', () => {
+  const z = parseTouchstone('[Version] 2.0\n# GHz Z RI R 50\n[Number of Ports] 1\n[Network Data]\n1 100 0\n[End]\n', 0);
+  closeC(z.data[0].diag[0], { re: 1 / 3, im: 0 }, 1e-12);
+  const y = parseTouchstone('[Version] 2.0\n# GHz Y RI R 50\n[Number of Ports] 1\n[Network Data]\n1 0.01 0\n[End]\n', 0);
+  closeC(y.data[0].diag[0], { re: 1 / 3, im: 0 }, 1e-12);
+});
+
+test('2-port Z file uses the whole matrix: shunt 50 Ω resistor gives S11 = S22 = −1/3', () => {
+  // Z of a shunt R to ground: [[R, R], [R, R]], normalized to 1
+  const r = parseTouchstone('# GHz Z RI R 50\n1  1 0  1 0  1 0  1 0\n', 2);
+  closeC(r.data[0].diag[0], { re: -1 / 3, im: 0 }, 1e-12);
+  closeC(r.data[0].diag[1], { re: -1 / 3, im: 0 }, 1e-12);
+});
+
+test('2-port files: diagonal terms are read correctly in either column order', () => {
+  // v1 order is 11 21 12 22; v2.0 may declare 12_21 (11 12 21 22). Swapping
+  // the off-diagonal terms transposes the matrix, which leaves S11/S22 (and the
+  // diagonal of an S matrix converted from Y/Z) unchanged.
+  const v1 = parseTouchstone('# GHz S RI R 50\n1  0.11 0  0.21 0  0.12 0  0.22 0\n', 2);
+  closeC(v1.data[0].diag[1], { re: 0.22, im: 0 });
+  const v2 = parseTouchstone('[Version] 2.0\n# GHz S RI R 50\n[Number of Ports] 2\n[Two-Port Data Order] 12_21\n' +
+    '[Network Data]\n1  0.11 0  0.12 0  0.21 0  0.22 0\n[End]\n', 0);
+  closeC(v2.data[0].diag[0], { re: 0.11, im: 0 });
+  closeC(v2.data[0].diag[1], { re: 0.22, im: 0 });
+  // series 50 Ω resistor as a normalized Y matrix → textbook S11 = S22 = 1/3
+  const yr = parseTouchstone('# GHz Y RI R 50\n1  1 0  -1 0  -1 0  1 0\n', 2);
+  closeC(yr.data[0].diag[0], { re: 1 / 3, im: 0 }, 1e-12);
+  closeC(yr.data[0].diag[1], { re: 1 / 3, im: 0 }, 1e-12);
+});
+
+test('H and G parameter files are rejected with a message', () => {
+  const r = parseTouchstone('# GHz H RI R 50\n1  1 0  1 0  1 0  1 0\n', 2);
+  assert.equal(r.data.length, 0);
+  assert.match(r.error, /H-parameter files are not supported/);
+});
+
+test('design frequency outside the file range is detected', () => {
+  const data = [{ f: 1e9 }, { f: 3e9 }];
+  assert.equal(freqOutOfRange(data, 2e9), null);
+  assert.equal(freqOutOfRange(data, 1e9), null);
+  assert.deepEqual(freqOutOfRange(data, 0.5e9), { fmin: 1e9, fmax: 3e9 });
+  assert.deepEqual(freqOutOfRange(data, 4e9), { fmin: 1e9, fmax: 3e9 });
+  assert.equal(freqOutOfRange(null, 4e9), null);
 });

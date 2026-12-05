@@ -18,6 +18,7 @@ export const freqIn    = document.getElementById('freq');
 export const freqUnit  = document.getElementById('freq-unit');
 export const sparamFileIn = document.getElementById('sparam-file');
 export const btnClearSparam = document.getElementById('btn-clear-sparam');
+export const sparamWarning = document.getElementById('sparam-warning');
 export const sparamPortField = document.getElementById('sparam-port-field');
 export const sparamPortSel = document.getElementById('sparam-port');
 export const circuitPortLabel = document.getElementById('circuit-port-label');

@@ -127,6 +127,17 @@
       background: #f4f4f4;
       color: var(--text-secondary);
     }
+    .sparam-warning {
+      display: none;
+      margin: 4px 0 0;
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: #fff4e5;
+      color: #8a4b00;
+      font-size: var(--text-xs);
+      line-height: 1.4;
+    }
+    .sparam-warning.show { display: block; }
     .field .unit { color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-sm); }
 
     /* ---- Component buttons ---- */
@@ -368,6 +379,7 @@
                     <input type="file" id="sparam-file" accept=".s1p,.s2p,.s3p,.s4p,.s5p,.s6p,.snp,.ts" style="padding: 3px;">
                     <button id="btn-clear-sparam" class="btn-secondary" style="flex: 0 0 auto; padding: 4px 8px; display: none;">Clear</button>
                   </div>
+                  <p class="sparam-warning" id="sparam-warning" role="status"></p>
                 </div>
                 <div class="field" id="sparam-port-field" style="grid-column: 1 / -1; margin-bottom: var(--space-sm); display: none;">
                   <label for="sparam-port">Match port</label>

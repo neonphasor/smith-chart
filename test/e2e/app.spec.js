@@ -73,8 +73,27 @@ test('full scripted session', async ({ page, baseURL }) => {
     const s1 = parseTouchstone(e.s1p, 1), s2 = parseTouchstone(e.s2p, 2);
     expect(s1.data.length, e.step + ' s1p points').toBeGreaterThan(0);
     expect(s2.data.length, e.step + ' s2p points').toBe(s1.data.length);
-    // all points finite, except the known 0 Hz row (see the KNOWN BUG unit test)
-    const bad = s1.data.filter((d) => d.f > 0 && !Number.isFinite(d.diag[0].re));
-    expect(bad, e.step + ' finite above DC').toEqual([]);
+    // no 0 Hz row and no NaN anywhere (Fmin defaults to 0 and used to export "0 NaN NaN")
+    expect(s1.data[0].f, e.step + ' starts above 0 Hz').toBeGreaterThan(0);
+    for (const t of [e.s1p, e.s2p]) expect(t, e.step).not.toMatch(/NaN|Infinity/);
   }
+
+  // the wheel changes Zc while a line is armed (the hint promised it; it used to zoom)
+  expect(step('wheel while line armed').stubZc).toBe('65');
+  expect(step('wheel while line armed').tip).toContain('65 Ω');
+
+  // out-of-range design frequency is called out, and the warning goes with the file
+  expect(step('design freq inside file range').warning).toBeNull();
+  expect(step('design freq above file range').warning).toMatch(/outside the file's range \(500.0 MHz – 4.50 GHz\).*value at 4.50 GHz/);
+  expect(step('warning cleared with file').warning).toBeNull();
+
+  // noise block ignored, Z data converted (z = 2 → 100 Ω), H files refused
+  expect(step('s2p with noise block').alerts.length).toBe(1);         // only the earlier junk file
+  expect(step('s2p with noise block').inputs.loadDisabled).toBe(true);
+  expect(step('Z-parameter file').inputs.loadR).toBe('100');
+  expect(step('Z-parameter file').inputs.loadX).toBe('0');
+  expect(step('H-parameter file').alerts.at(-1)).toMatch(/H-parameter files are not supported/);
+
+  // and the wheel changes a grabbed Q circle instead of zooming
+  expect(step('wheel on grabbed Q circle').inputs.qval).toBe('1.5');
 });

@@ -88,6 +88,9 @@ export function drawSParamTrace() {
   
   sweepData.forEach(function(dp) {
     if (dp.f < fmin || dp.f > fmax) return;
+    // At 0 Hz a series C / shunt L / shorted stub is infinite and the
+    // transformed point is NaN, so leave DC out once a network is applied.
+    if (isTransformed && dp.f <= 0) return;
     
     let zNorm;
     let rawG;

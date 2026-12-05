@@ -57,17 +57,22 @@ export function abcdToS(m, z0) {
 // Frequency points for export sweeps: reuses the measured points when an
 // S-parameter file is loaded, otherwise a linear sweep over the trace
 // Fmin..Fmax range (defaulting to 0..2x the design frequency).
+// 0 Hz (and below) is always left out: a series C, shunt L or shorted stub is
+// infinite there, so the network has no finite value to export.
 //   fminField, fmaxField: Hz (fmaxField may be NaN); measured: parsed file data or null
 export function sweepFrequencies(fminField, fmaxField, f_d, measured) {
+  let freqs;
   if (measured && measured.length > 0) {
     const fmax = isFinite(fmaxField) && fmaxField > fminField ? fmaxField : Infinity;
-    return measured.map(function (dp) { return dp.f; })
+    freqs = measured.map(function (dp) { return dp.f; })
       .filter(function (f) { return f >= fminField && f <= fmax; });
+  } else {
+    const fmax = isFinite(fmaxField) && fmaxField > fminField ? fmaxField : (f_d > 0 ? f_d * 2 : 1e10);
+    const N = 401;
+    freqs = [];
+    for (let i = 0; i < N; i++) freqs.push(fminField + (fmax - fminField) * i / (N - 1));
   }
-  const fmax = isFinite(fmaxField) && fmaxField > fminField ? fmaxField : (f_d > 0 ? f_d * 2 : 1e10);
-  const N = 401, freqs = [];
-  for (let i = 0; i < N; i++) freqs.push(fminField + (fmax - fminField) * i / (N - 1));
-  return freqs;
+  return freqs.filter(function (f) { return f > 0; });
 }
 
 // S11 of the complete network (matching chain + load) at each frequency,

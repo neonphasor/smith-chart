@@ -46,19 +46,28 @@ test('sweep frequencies: linear by default, measured points when a file is loade
   const f = sweepFrequencies(1e9, 3e9, FD, null);
   assert.equal(f.length, 401);
   assert.equal(f[0], 1e9); assert.equal(f[400], 3e9);
-  // no usable Fmax → 0..2×design frequency
+  // no usable Fmax → 0..2×design frequency, with the 0 Hz point left out
   const g = sweepFrequencies(0, NaN, FD, null);
-  assert.equal(g[400], 2 * FD);
+  assert.equal(g.length, 400);
+  assert.equal(g[0], 2 * FD / 400);
+  assert.equal(g[399], 2 * FD);
   const measured = [{ f: 0.5e9 }, { f: 1e9 }, { f: 2e9 }, { f: 4e9 }];
   assert.deepEqual(sweepFrequencies(0.8e9, 3e9, FD, measured), [1e9, 2e9]);
   assert.deepEqual(sweepFrequencies(0.8e9, NaN, FD, measured), [1e9, 2e9, 4e9]);
 });
 
-// ---- Known bugs, pinned so the fix is a deliberate, visible change ----
-test('KNOWN BUG: a sweep starting at 0 Hz exports NaN for series C', () => {
+// Regression: Fmin defaults to 0, and a series C / shunt L / shorted stub is
+// infinite at DC, so the first exported row used to be "0 NaN NaN".
+test('exports never contain a 0 Hz point or NaN values', () => {
   const freqs = sweepFrequencies(0, 10e9, FD, null);
-  assert.equal(freqs[0], 0);
-  const s = computeS11Sweep(freqs, () => ({ re: 0.5, im: -0.6 }), [{ id: 'sC', dv: -1 }], FD, Z0);
-  assert.ok(Number.isNaN(s[0].s11.re), 'expected NaN at DC (today\'s behaviour)');
-  assert.ok(Number.isFinite(s[1].s11.re));
+  assert.ok(freqs.every((f) => f > 0), 'no DC point');
+  const nasty = [{ id: 'sC', dv: -1 }, { id: 'pL', dv: -0.5 }, { id: 'tps', dv: -0.4, zc: 50 }, { id: 'tso', dv: 0.6, zc: 50 }];
+  const s1 = computeS11Sweep(freqs, () => ({ re: 0.5, im: -0.6 }), nasty, FD, Z0);
+  const s2 = computeS2PSweep(freqs, nasty, FD, Z0);
+  for (const p of s1) assert.ok(Number.isFinite(p.s11.re) && Number.isFinite(p.s11.im), 's1p @' + p.f);
+  for (const p of s2) {
+    for (const k of ['s11', 's21', 's12', 's22']) assert.ok(Number.isFinite(p[k].re) && Number.isFinite(p[k].im), k + ' @' + p.f);
+  }
+  // a measured file that includes a DC row: that row is dropped too
+  assert.deepEqual(sweepFrequencies(0, NaN, FD, [{ f: 0 }, { f: 1e9 }]), [1e9]);
 });
