@@ -38,8 +38,15 @@ async function run(root, port) {
   }
 }
 
-const a = await run(dirA, 8091);
-const b = await run(dirB, 8092);
+// Exit codes: 0 = identical, 1 = differences found, 3 = the comparison itself failed.
+let a, b;
+try {
+  a = await run(dirA, 8091);
+  b = await run(dirB, 8092);
+} catch (e) {
+  console.error('Comparison could not run: ' + (e && e.stack || e));
+  process.exit(3);
+}
 
 let diffs = 0;
 function cmp(label, x, y) {
