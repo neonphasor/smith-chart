@@ -1,6 +1,6 @@
 // Touchstone (.sNp) reading and writing, plus lookup of a port's reflection
 // coefficient at an arbitrary frequency. Pure functions only.
-import { cDiv } from './complex.js';
+import { cAdd, cDiv, cMul, cSub } from './complex.js';
 
 // one (real, imag) Touchstone pair → complex, per the file's data format
 export function touchstoneComplex(a, b, format) {
@@ -27,14 +27,73 @@ export function inferPorts(nums) {
   return 0;
 }
 
-// Parse a 1..N-port Touchstone file. `nPortsHint` (from the .sNp extension)
-// is used when present; otherwise the port count is inferred. Only the
-// diagonal Skk of each frequency point is retained (all off-diagonal terms
-// describe coupling to other ports, which we treat as matched to Z0).
-// Returns { nPorts, z0, data: [{ f, diag: [{re,im} per port] }] }.
+// ---------- small complex-matrix helpers (Y/Z → S conversion) ----------
+function cmatIdentity(n) {
+  const m = [];
+  for (let r = 0; r < n; r++) { m.push([]); for (let c = 0; c < n; c++) m[r].push({ re: r === c ? 1 : 0, im: 0 }); }
+  return m;
+}
+function cmatInverse(a) {
+  const n = a.length, m = a.map(function (row) { return row.slice(); }), inv = cmatIdentity(n);
+  for (let col = 0; col < n; col++) {
+    let piv = col, best = -1;
+    for (let r = col; r < n; r++) { const mag = Math.hypot(m[r][col].re, m[r][col].im); if (mag > best) { best = mag; piv = r; } }
+    if (!(best > 0)) return null;                                   // singular
+    [m[col], m[piv]] = [m[piv], m[col]]; [inv[col], inv[piv]] = [inv[piv], inv[col]];
+    const p = m[col][col];
+    for (let c = 0; c < n; c++) { m[col][c] = cDiv(m[col][c], p); inv[col][c] = cDiv(inv[col][c], p); }
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const f = m[r][col];
+      for (let c = 0; c < n; c++) { m[r][c] = cSub(m[r][c], cMul(f, m[col][c])); inv[r][c] = cSub(inv[r][c], cMul(f, inv[col][c])); }
+    }
+  }
+  return inv;
+}
+// S = (P − I)(P + I)⁻¹ for a normalized impedance matrix P = Z/R, and
+// S = (I − P)(I + P)⁻¹ for a normalized admittance matrix P = Y·R.
+export function normalizedToS(P, param) {
+  const n = P.length, aSign = param === 'Y' ? -1 : 1;
+  const A = [], B = [];
+  for (let r = 0; r < n; r++) {
+    A.push([]); B.push([]);
+    for (let c = 0; c < n; c++) {
+      const d = r === c ? 1 : 0;
+      // Z: A = P − I, B = P + I.   Y: A = I − P, B = I + P.
+      A[r].push({ re: aSign * (P[r][c].re - d), im: aSign * P[r][c].im });
+      B[r].push({ re: P[r][c].re + d, im: P[r][c].im });
+    }
+  }
+  const Bi = cmatInverse(B);
+  if (!Bi) return null;
+  const S = [];
+  for (let r = 0; r < n; r++) {
+    S.push([]);
+    for (let c = 0; c < n; c++) {
+      let acc = { re: 0, im: 0 };
+      for (let k = 0; k < n; k++) acc = cAdd(acc, cMul(A[r][k], Bi[k][c]));
+      S[r].push(acc);
+    }
+  }
+  return S;
+}
+
+// Parse a 1..N-port Touchstone file (v1.x or v2.0). `nPortsHint` (from the
+// .sNp extension) is used when present; otherwise the port count comes from
+// [Number of Ports] or is inferred. Only the diagonal Skk of each frequency
+// point is kept (off-diagonal terms describe coupling to other ports, which we
+// treat as matched to Z0).
+//   - S, Y and Z parameter files are supported; Y/Z data is converted to S
+//     using the reference resistance R (v1 Y/Z values are normalized to R,
+//     v2.0 values are not). H and G files are rejected.
+//   - A 2-port noise-parameter block (v1: the first record whose frequency is
+//     not above the last network frequency; v2.0: [Noise Data]) ends the data.
+// Returns { nPorts, z0, param, data: [{ f, diag: [{re,im} per port]}] }, plus
+// `error` (a message for the user) when the file can't be used.
 export function parseTouchstone(text, nPortsHint) {
   const lines = text.split('\n');
-  let freqMult = 1e9, format = 'MA', z0 = 50, nPorts = nPortsHint || 0;
+  let freqMult = 1e9, format = 'MA', z0 = 50, nPorts = nPortsHint || 0, param = 'S';
+  let v2 = false, order2121 = true;              // 2-port column order: 11 21 12 22
   const nums = [];
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i].split('!')[0].trim();          // strip inline comments
@@ -48,6 +107,7 @@ export function parseTouchstone(text, nPortsHint) {
       if (parts.indexOf('MA') >= 0) format = 'MA';
       else if (parts.indexOf('DB') >= 0) format = 'DB';
       else if (parts.indexOf('RI') >= 0) format = 'RI';
+      ['S', 'Y', 'Z', 'H', 'G'].forEach(function (p) { if (parts.indexOf(p) >= 0) param = p; });
       const rIdx = parts.indexOf('R');
       if (rIdx >= 0 && rIdx + 1 < parts.length) z0 = parseFloat(parts[rIdx + 1]);
       continue;
@@ -55,30 +115,73 @@ export function parseTouchstone(text, nPortsHint) {
     if (line.charAt(0) === '[') {                        // Touchstone 2.0 keyword
       const m = line.match(/\[Number of Ports\]\s*(\d+)/i);
       if (m) nPorts = parseInt(m[1], 10);
+      if (/^\[Version\]\s*2/i.test(line)) v2 = true;
+      const o = line.match(/\[Two-Port Data Order\]\s*(\d\d_\d\d)/i);
+      if (o) order2121 = o[1] === '21_12';
+      if (/^\[(Noise Data|End)\]/i.test(line)) break;
       continue;
     }
+    const vals = [];
     line.split(/[\s,]+/).forEach(function (t) {
-      if (t.length) { const v = parseFloat(t); if (!isNaN(v)) nums.push(v); }
+      if (t.length) { const v = parseFloat(t); if (!isNaN(v)) vals.push(v); }
     });
+    // v1 2-port noise block: starts at a record boundary with a frequency that
+    // is not above the last network-data frequency.
+    if (nPorts === 2 && vals.length) {
+      const recLen = 9;
+      if (nums.length >= recLen && nums.length % recLen === 0 && vals[0] <= nums[nums.length - recLen]) break;
+    }
+    for (let k = 0; k < vals.length; k++) nums.push(vals[k]);
+  }
+  if (param === 'H' || param === 'G') {
+    return { nPorts: 0, z0: z0, param: param, data: [], error: param + '-parameter files are not supported. Export S-parameters instead.' };
   }
   if (!nPorts) nPorts = inferPorts(nums);
-  if (!nPorts) return { nPorts: 0, z0: z0, data: [] };
+  if (!nPorts) return { nPorts: 0, z0: z0, param: param, data: [] };
 
+  // flat position of matrix element (r, c) within a record
+  function flatIndex(r, c) {
+    if (nPorts === 2 && order2121) return c * 2 + r;     // 11 21 12 22
+    return r * nPorts + c;                               // row-major
+  }
   const recLen = 1 + 2 * nPorts * nPorts;
   const data = [];
   for (let i = 0; i + recLen <= nums.length; i += recLen) {
     const f = nums[i] * freqMult;
     const diag = [];
-    for (let k = 0; k < nPorts; k++) {
-      // Diagonal Skk sits at flat matrix index k·N+k for every N (this also
-      // matches the special 2-port S11 S21 S12 S22 column ordering).
-      const pair = i + 1 + (k * nPorts + k) * 2;
-      diag.push(touchstoneComplex(nums[pair], nums[pair + 1], format));
+    if (param === 'S') {
+      for (let k = 0; k < nPorts; k++) {
+        const pair = i + 1 + flatIndex(k, k) * 2;
+        diag.push(touchstoneComplex(nums[pair], nums[pair + 1], format));
+      }
+    } else {
+      // Y/Z: read the full matrix, normalize to R, convert to S, keep Skk
+      const scale = v2 ? (param === 'Z' ? 1 / z0 : z0) : 1;
+      const P = [];
+      for (let r = 0; r < nPorts; r++) {
+        P.push([]);
+        for (let c = 0; c < nPorts; c++) {
+          const pair = i + 1 + flatIndex(r, c) * 2;
+          const v = touchstoneComplex(nums[pair], nums[pair + 1], format);
+          P[r].push({ re: v.re * scale, im: v.im * scale });
+        }
+      }
+      const Sm = normalizedToS(P, param);
+      if (!Sm) continue;                                 // singular point: skip it
+      for (let k = 0; k < nPorts; k++) diag.push(Sm[k][k]);
     }
     data.push({ f: f, diag: diag });
   }
   data.sort(function (a, b) { return a.f - b.f; });
-  return { nPorts: nPorts, z0: z0, data: data };
+  return { nPorts: nPorts, z0: z0, param: param, data: data };
+}
+
+// If f lies outside the file's frequency range, returns { fmin, fmax } (the
+// load is then taken from the nearest end point); otherwise null.
+export function freqOutOfRange(data, f) {
+  if (!data || data.length === 0) return null;
+  const fmin = data[0].f, fmax = data[data.length - 1].f;
+  return f < fmin || f > fmax ? { fmin: fmin, fmax: fmax } : null;
 }
 
 // reflection coefficient of `port` (0-based) at a stored data point

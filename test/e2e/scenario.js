@@ -122,7 +122,9 @@ export async function runScenario(page, baseURL) {
     await page.evaluate(function () { return new Promise(function (r) { requestAnimationFrame(function () { requestAnimationFrame(r); }); }); });
   }
 
-  async function snap(name) {
+  // `extra` adds fields to this one observation only, so steps that existed
+  // before keep the same shape (compare.js diffs them against older copies).
+  async function snap(name, extra) {
     if (process.env.DEBUG_SCENARIO) console.log('step:', name);
     await frame();
     const o = await page.evaluate(function () {
@@ -134,7 +136,8 @@ export async function runScenario(page, baseURL) {
         zin: txt('zin-summary'),
         schematic: document.getElementById('schematic').innerHTML,
         armHint: vis('arm-hint') ? document.getElementById('arm-hint').innerHTML : null,
-        readout: vis('hover-readout') ? txt('hover-readout') : null,
+        // innerText: hidden rows (f, z/y when a grid is off) keep stale text
+        readout: vis('hover-readout') ? document.getElementById('hover-readout').innerText.replace(/\s+/g, ' ').trim() : null,
         tip: vis('zc-tip') ? document.getElementById('zc-tip').innerHTML : null,
         menu: vis('smith-context-menu'),
         inputs: {
@@ -150,6 +153,7 @@ export async function runScenario(page, baseURL) {
       return { grid: d('grid-canvas'), hover: d('hover-canvas'), s11: d('s11-canvas') };
     });
     o.schematic = hash(o.schematic);     // keep the golden file small
+    if (extra) Object.assign(o, await page.evaluate(extra));
     obs.push({ step: name, ...o });
     pixels.push({ step: name, grid: hash(px.grid), hover: hash(px.hover), s11: hash(px.s11) });
   }
@@ -395,6 +399,48 @@ export async function runScenario(page, baseURL) {
 
   await page.click('#btn-clear-sparam');
   await snap('s-params cleared');
+
+  // ---- 11. added with the 0 Hz / Zc-scroll / Touchstone fixes ----
+  const warningInfo = function () {
+    const w = document.getElementById('sparam-warning');
+    return { warning: w && getComputedStyle(w).display !== 'none' ? w.textContent : null };
+  };
+  // wheel over the chart while a line is armed changes its Zc instead of zooming
+  await rightClickCorner();
+  await page.click('#smith-context-menu [data-comp="line"]');
+  await move(0.3, -0.2);
+  await page.mouse.wheel(0, -100);
+  await page.mouse.wheel(0, -100);
+  await page.mouse.wheel(0, -100);
+  await snap('wheel while line armed', function () { return { stubZc: document.getElementById('stub-zc').value }; });
+  await page.keyboard.press('Escape');
+
+  // design frequency outside the imported file's range shows a warning
+  await page.setInputFiles('#sparam-file', { name: 'amp.s2p', mimeType: 'text/plain', buffer: Buffer.from(synthS2P()) });
+  await page.locator('#freq').fill('2');
+  await snap('design freq inside file range', warningInfo);
+  await page.locator('#freq').fill('6');
+  await snap('design freq above file range', warningInfo);
+  await page.click('#btn-clear-sparam');
+  await snap('warning cleared with file', warningInfo);
+  await page.locator('#freq').fill('2');
+
+  // amplifier .s2p with a noise block, a Z-parameter .s1p, and an H-parameter file
+  const noisy = synthS2P() + '! noise\n0.5 0.6 0.3 40 0.2\n1.0 0.7 0.3 50 0.2\n';
+  await page.setInputFiles('#sparam-file', { name: 'lna.s2p', mimeType: 'text/plain', buffer: Buffer.from(noisy) });
+  await snap('s2p with noise block');
+  await page.setInputFiles('#sparam-file', { name: 'zload.s1p', mimeType: 'text/plain', buffer: Buffer.from('# GHz Z RI R 50\n1 2 0\n3 2 0\n') });
+  await snap('Z-parameter file');
+  await page.setInputFiles('#sparam-file', { name: 'h.s2p', mimeType: 'text/plain', buffer: Buffer.from('# GHz H RI R 50\n1 1 0 1 0 1 0 1 0\n') });
+  await snap('H-parameter file');
+  await page.click('#btn-clear-sparam');
+
+  // wheel over a grabbed constant-Q circle changes Q (Q circles are still on)
+  await move(0.05, 0.3);
+  await move(0, Math.SQRT2 - 1);                    // apex of the Q = 1 circle
+  await page.waitForTimeout(800);                   // hover dwell (500 ms) grabs it
+  await page.mouse.wheel(0, -100);
+  await snap('wheel on grabbed Q circle');
 
   return { obs, pixels, exports: exportsSeen };
 }

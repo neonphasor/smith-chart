@@ -1,12 +1,29 @@
 // Touchstone-backed load: syncing the load from the file and switching ports.
 import { cDiv } from '../rf/complex.js';
-import { fmtN } from '../rf/format.js';
-import { circuitPortLabel, loadRIn, loadXIn, sparamPortField, sparamPortSel } from './dom.js';
+import { FREQ_UNITS, engFmt, fmtN } from '../rf/format.js';
+import { freqOutOfRange } from '../rf/touchstone.js';
+import { circuitPortLabel, loadRIn, loadXIn, sparamPortField, sparamPortSel, sparamWarning } from './dom.js';
 import { clearTargetHot, refreshAll, setArmed } from './interaction.js';
 import { getFreq, getZ0, interpolateSParam } from './params.js';
 import { S } from './state.js';
 
+// Warn when the design frequency is outside the imported file's range: the
+// load is then the file's nearest end point, not a measured value.
+function updateRangeWarning() {
+  const out = S.sParamData ? freqOutOfRange(S.sParamData, getFreq()) : null;
+  if (out) {
+    const atEnd = getFreq() < out.fmin ? out.fmin : out.fmax;
+    sparamWarning.textContent = 'Design frequency ' + engFmt(getFreq(), FREQ_UNITS) +
+      ' is outside the file\'s range (' + engFmt(out.fmin, FREQ_UNITS) + ' – ' + engFmt(out.fmax, FREQ_UNITS) +
+      '). The load shown is the value at ' + engFmt(atEnd, FREQ_UNITS) + '.';
+  } else {
+    sparamWarning.textContent = '';
+  }
+  sparamWarning.classList.toggle('show', !!out);
+}
+
 export function syncLoad() {
+  updateRangeWarning();
   const z0 = getZ0();
   if (S.sParamData && S.sParamData.length > 0) {
     const freq = getFreq();
