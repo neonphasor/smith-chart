@@ -1,0 +1,80 @@
+// End-to-end smoke test: drives the real page through the full scripted
+// scenario (see scenario.js) and checks that everything a user does works.
+// It asserts behaviour, not exact pixels or numbers, so it is stable across
+// machines and browser builds. For "did my refactor change anything at all",
+// use compare.js (CI runs it against the PR's base commit).
+import { test, expect } from '@playwright/test';
+import { runScenario } from './scenario.js';
+import { parseTouchstone } from '../../js/smith/rf/touchstone.js';
+
+test('full scripted session', async ({ page, baseURL }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/fonts\.g|ERR_FAILED/.test(m.text())) errors.push(m.text());
+  });
+
+  const { obs, exports } = await runScenario(page, baseURL);
+  const step = (name) => {
+    const o = obs.find((x) => x.step === name);
+    expect(o, 'step "' + name + '" ran').toBeTruthy();
+    return o;
+  };
+
+  expect(errors, 'no uncaught errors or console errors').toEqual([]);
+
+  // initial state: the default 25 − j30 Ω load, no network yet
+  expect(step('init').zin).toContain('Zin = 25.000 − j30.000 Ω');
+  expect(step('init').undoDisabled).toBe(true);
+
+  // hover readout appears inside the chart, hides outside it, and obeys the toggle
+  expect(step('hover inside').readout).toMatch(/VSWR/);
+  expect(step('hover outside unit circle').readout).toBeNull();
+  expect(step('readout off').readout).toBeNull();
+
+  // every placement actually changed the input impedance
+  const placed = obs.filter((o) => o.step.startsWith('placed '));
+  expect(placed.length).toBeGreaterThanOrEqual(17);
+  let prev = null;
+  for (const o of obs) {
+    if (o.step.startsWith('armed ')) prev = o.zin;
+    if (o.step.startsWith('placed ')) {
+      expect(o.zin, o.step + ' changed Zin').not.toBe(prev);
+      expect(o.armHint, o.step + ' cleared the hint').toBeNull();
+    }
+  }
+  // arming shows the constraint hint; Escape cancels it
+  expect(step('armed sL').armHint).toContain('Series inductor');
+  expect(step('escape cancels arm').armHint).toBeNull();
+  expect(step('escape cancels arm').menu).toBe(false);
+
+  // dragging the load writes the new value back into the inputs
+  expect(step('load dropped').inputs.loadR).not.toBe(step('init').inputs.loadR);
+
+  // right-clicking a marked circle opens its editor
+  expect(step('target editor').menu).toBe(true);
+
+  // undo / reset
+  expect(step('undo').zin).not.toBe(step('second target').zin);
+  expect(step('reset network').zin).toContain('Zin = 30.000 + j40.000 Ω');
+  expect(step('reset network').undoDisabled).toBe(true);
+
+  // Touchstone import: load inputs lock, ports appear, junk files are rejected
+  expect(step('s2p loaded').inputs.loadDisabled).toBe(true);
+  expect(step('port 2 selected').inputs.port).toBe('1');
+  expect(step('trace hover 0.5,0.3').readout ?? step('trace hover -0.3,0.5').readout).toBeTruthy();
+  expect(step('design freq moved').inputs.freq).not.toBe('2');
+  expect(step('junk file').alerts.length).toBe(1);
+  expect(step('s-params cleared').inputs.loadDisabled).toBe(false);
+
+  // every export is a valid Touchstone file that parses back
+  expect(exports.length).toBe(8);
+  for (const e of exports) {
+    const s1 = parseTouchstone(e.s1p, 1), s2 = parseTouchstone(e.s2p, 2);
+    expect(s1.data.length, e.step + ' s1p points').toBeGreaterThan(0);
+    expect(s2.data.length, e.step + ' s2p points').toBe(s1.data.length);
+    // all points finite, except the known 0 Hz row (see the KNOWN BUG unit test)
+    const bad = s1.data.filter((d) => d.f > 0 && !Number.isFinite(d.diag[0].re));
+    expect(bad, e.step + ' finite above DC').toEqual([]);
+  }
+});
