@@ -442,5 +442,70 @@ export async function runScenario(page, baseURL) {
   await page.mouse.wheel(0, -100);
   await snap('wheel on grabbed Q circle');
 
+  // ---- 12. parts toolbar and first-run hint ----
+  // Feature-detected, so compare.js can still run this scenario against an
+  // older copy of the app that has no toolbar (it records one marker step).
+  if (await page.locator('#parts-toolbar').count() === 0) {
+    obs.push({ step: 'parts toolbar: not present in this version' });
+  } else {
+    const uiInfo = function () {
+      const hint = document.getElementById('first-run-hint');
+      const pressed = Array.from(document.querySelectorAll('#parts-toolbar .comp-btn[aria-pressed="true"]')).map(function (b) { return b.dataset.comp; });
+      return {
+        hintShown: !!hint && getComputedStyle(hint).display !== 'none',
+        tbUndoDisabled: document.getElementById('tb-undo').disabled,
+        tbResetDisabled: document.getElementById('tb-reset').disabled,
+        pressed: pressed,
+      };
+    };
+    await page.evaluate(function () { localStorage.clear(); });
+    await page.reload();
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+    await snap('fresh visit', uiInfo);
+    await page.click('#btn-dismiss-hint');
+    await snap('hint dismissed', uiInfo);
+    await page.reload();
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+    await snap('reload after dismissing', uiInfo);
+
+    // place parts from the toolbar, no right-click involved
+    await page.click('#parts-toolbar [data-comp="sL"]');
+    await move(-0.2, -0.2);
+    await snap('toolbar armed sL', uiInfo);
+    {
+      const p = await at(-0.2, -0.2);
+      await page.mouse.click(p.x, p.y);
+      await page.mouse.move(p.x + 1, p.y);
+    }
+    await snap('toolbar placed sL', uiInfo);
+    await page.click('#parts-toolbar [data-comp="tps"]');
+    await page.click('#parts-toolbar [data-comp="tps"]');      // second click disarms
+    await snap('toolbar toggled off', uiInfo);
+    await page.click('#parts-toolbar [data-comp="pC"]');
+    for (const cand of [[0.3, -0.5], [0.5, -0.2], [0, -0.7]]) { await move(cand[0], cand[1]); }
+    {
+      const p = await at(0, -0.7);
+      await page.mouse.click(p.x, p.y);
+      await page.mouse.move(p.x + 1, p.y);
+    }
+    await snap('toolbar placed pC', uiInfo);
+    await page.click('#tb-undo');
+    await snap('toolbar undo', uiInfo);
+    await page.click('#tb-reset');
+    await snap('toolbar reset', uiInfo);
+
+    // a first-time visitor's hint also goes away once they place a part
+    await page.evaluate(function () { localStorage.clear(); });
+    await page.reload();
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+    await page.click('#parts-toolbar [data-comp="sR"]');
+    {
+      const p = await at(0.5, -0.4);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.click(p.x, p.y);
+    }
+    await snap('hint gone after first part', uiInfo);
+  }
+
   return { obs, pixels, exports: exportsSeen };
 }

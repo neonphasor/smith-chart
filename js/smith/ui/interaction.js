@@ -6,6 +6,7 @@ import { renderOverlay } from './overlay.js';
 import { compUsesZc, currentStubParams } from './params.js';
 import { hideTip, refreshTip, updateArmHint } from './readout.js';
 import { renderCircuitInfo, renderSchematic, setSchematicHot } from './schematic.js';
+import { dismissHint } from './hint.js';
 import { S, V } from './state.js';
 import { cToG } from './view.js';
 
@@ -21,7 +22,10 @@ export function setArmed(id) {
   S.preview = null;
   if (id) clearQHot();
   if (!compUsesZc(id)) hideTip();
-  compBtns.forEach(function (b) { b.classList.toggle('active', b.dataset.comp === id); });
+  compBtns.forEach(function (b) {
+    b.classList.toggle('active', b.dataset.comp === id);
+    b.setAttribute('aria-pressed', String(b.dataset.comp === id));
+  });
   hoverCanvas.classList.toggle('armed', !!id);
   if (id) {
     const comp = COMPONENTS[id];
@@ -47,6 +51,7 @@ export function commitPreview() {
     if (comp.stub) { const p = currentStubParams(); entry.zc = p.zc; entry.eeff = p.eeff; }
     S.comps.push(entry);
   }
+  dismissHint();                                 // they've got the idea
   setArmed(null);
   refreshAll();
 }

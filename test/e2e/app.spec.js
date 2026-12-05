@@ -96,4 +96,26 @@ test('full scripted session', async ({ page, baseURL }) => {
 
   // and the wheel changes a grabbed Q circle instead of zooming
   expect(step('wheel on grabbed Q circle').inputs.qval).toBe('1.5');
+
+  // first-run hint: shown on a fresh visit, dismissible, remembered
+  expect(step('fresh visit').hintShown).toBe(true);
+  expect(step('hint dismissed').hintShown).toBe(false);
+  expect(step('reload after dismissing').hintShown).toBe(false);
+  expect(step('hint gone after first part').hintShown).toBe(false);
+  expect(step('hint gone after first part').zin).not.toBe(step('fresh visit').zin);
+
+  // parts toolbar: arm, place, toggle off, undo, reset — no right-click needed
+  expect(step('reload after dismissing').tbUndoDisabled).toBe(true);
+  expect(step('toolbar armed sL').pressed).toEqual(['sL']);
+  expect(step('toolbar armed sL').armHint).toContain('Series inductor');
+  expect(step('toolbar placed sL').zin).not.toBe(step('reload after dismissing').zin);
+  expect(step('toolbar placed sL').pressed).toEqual([]);
+  expect(step('toolbar placed sL').tbUndoDisabled).toBe(false);
+  expect(step('toolbar toggled off').pressed).toEqual([]);
+  expect(step('toolbar toggled off').armHint).toBeNull();
+  expect(step('toolbar placed pC').zin).not.toBe(step('toolbar placed sL').zin);
+  expect(step('toolbar undo').zin).toBe(step('toolbar placed sL').zin);
+  expect(step('toolbar reset').zin).toBe(step('reload after dismissing').zin);
+  expect(step('toolbar reset').tbUndoDisabled).toBe(true);
+  expect(step('toolbar reset').tbResetDisabled).toBe(true);
 });
