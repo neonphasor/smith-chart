@@ -2,7 +2,7 @@
 import { dbToRho, gToZ, rhoToDb, rhoToVswr, vswrToRho } from '../rf/complex.js';
 import { parseTouchstone, toS1P, toS2P } from '../rf/touchstone.js';
 import { hitNode, traceAt } from './chain.js';
-import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnDeleteTarget, btnMarkTarget, btnQClose, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, cmComponents, cmParams, cmQEdit, cmTargetEdit, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
+import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnDeleteTarget, btnMarkTarget, btnQClose, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, cmComponents, cmQEdit, cmTargetEdit, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tbReset, tbUndo, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
 import { RES_NAMES, drawGrid, parseQ, setQValue } from './grid.js';
 import { clearQHot, clearTargetHot, commitPreview, handleQDwell, handleTargetDwell, markedCircles, qUnderCursor, refreshAll, setArmed, setTargetRho, setTraceHot, targetAt } from './interaction.js';
 import { cancelScheduledRender, renderOverlay, scheduleRender } from './overlay.js';
@@ -72,11 +72,6 @@ export function bindEvents() {
     cmQEdit.style.display = onQ ? 'block' : 'none';
     if (onTarget) syncTargetInputs(S.ctxTargetIndex);
 
-    if (!onTarget && !onQ && S.armedId && compUsesZc(S.armedId)) {
-      cmParams.style.display = 'block';
-    } else {
-      cmParams.style.display = 'none';
-    }
 
     contextMenu.style.display = 'block';
     contextMenu.style.left = e.clientX + 'px';
@@ -298,8 +293,13 @@ export function bindEvents() {
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { setArmed(null); closeContextMenu(); } });
 
-  btnUndo.addEventListener('click', function () { S.comps.pop(); setArmed(null); refreshAll(); closeContextMenu(); });
-  btnReset.addEventListener('click', function () { S.comps.length = 0; setArmed(null); refreshAll(); closeContextMenu(); });
+  // Undo / Reset live both in the context menu and in the parts toolbar
+  [btnUndo, tbUndo].forEach(function (b) {
+    b.addEventListener('click', function () { S.comps.pop(); setArmed(null); refreshAll(); closeContextMenu(); });
+  });
+  [btnReset, tbReset].forEach(function (b) {
+    b.addEventListener('click', function () { S.comps.length = 0; setArmed(null); refreshAll(); closeContextMenu(); });
+  });
   btnCancel.addEventListener('click', function () { setArmed(null); closeContextMenu(); });
 
   btnMarkTarget.addEventListener('click', function () {
