@@ -39,6 +39,7 @@ export const S = {
   editIndex: -1,                 // placed part open in the part editor
   matchPreview: null,            // L-network solution being previewed: [{ id, dv }]
   pointerOverCanvas: false,      // cursor genuinely on the chart (not the menu)
+  touchInput: false,             // the last pointer was a finger (see touch.js)
   s11YMin: -40,                  // lower bound of the S11 plot, dB
   s11YMax: 0,                    // upper bound
 };
@@ -46,6 +47,9 @@ S.compsByPort = [[]];
 S.comps = S.compsByPort[0];
 
 export const V = { cx: 0, cy: 0, R: 0, dpr: 1 };
+
+// Hit-test tolerance in px: a fingertip needs a much bigger target than a cursor.
+export function tolPx(px) { return S.touchInput ? Math.round(px * 2.2) : px; }
 
 // ---------- Colours ----------
 export const COL = {

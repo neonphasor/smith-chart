@@ -48,7 +48,8 @@
        its own, and the Circuit and S11 panels sit underneath it, so opening
        them never shrinks the chart. If the window is too short for a
        320 px row, the row stops shrinking and the page scrolls instead. */
-    @media (min-width: 861px) {
+    /* Also used by a phone held sideways (see "Phone, landscape" below). */
+    @media (min-width: 861px), (orientation: landscape) and (max-height: 540px) and (min-width: 560px) and (pointer: coarse) {
       .page-content {
         height: 100vh; height: 100dvh; min-height: 0;
         padding-top: calc(var(--nav-height) + var(--space-md));
@@ -459,6 +460,118 @@
 
     .back-link { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 500; white-space: nowrap; }
     .back-link:hover { text-decoration: underline; }
+
+    /* ================= Touch and phones =================
+       Everything below only applies to touch screens and phone-sized windows;
+       the desktop layout above is unchanged. */
+
+    /* The chart handles every finger gesture itself (see ui/touch.js) */
+    #hover-canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    button, summary, select, .comp-btn, .lm-sol { touch-action: manipulation; }
+
+    /* The first-run tip is worded for whichever pointer is in use */
+    .first-run-hint .for-touch { display: none; }
+    .touch-ui .first-run-hint .for-touch { display: block; }
+    .touch-ui .first-run-hint .for-mouse { display: none; }
+
+    .arm-cancel {
+      display: block; margin: 8px 0 0 auto; padding: 6px 14px;
+      border: 1px solid var(--accent); border-radius: var(--radius-sm);
+      background: var(--bg); color: var(--accent); font-weight: 600; font-size: var(--text-sm);
+    }
+
+    /* With a finger the chart menu and the part editor are a sheet along the
+       edge of the screen, never under the finger or over the part. */
+    .context-menu.sheet {
+      left: 0 !important; right: 0; top: auto !important; bottom: 0;
+      min-width: 0; max-height: 55vh; max-height: 55dvh;
+      border-radius: 16px 16px 0 0; border-bottom: none;
+      padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    }
+    .context-menu.sheet #cm-part-edit { width: auto; }
+    @media (orientation: landscape) {
+      .context-menu.sheet {
+        left: auto !important; top: 0 !important; width: min(380px, 50vw);
+        max-height: none; border-radius: 16px 0 0 16px; border-bottom: 1px solid var(--border); border-right: none;
+      }
+    }
+
+    /* The fade-in leaves a transform on the chart row, which would pin the
+       fixed placement banner to the row instead of the screen. */
+    @media (max-width: 600px), (pointer: coarse) {
+      .smith-top.fade-in { animation: none; opacity: 1; transform: none; }
+    }
+
+    @media (pointer: coarse) {
+      /* 16 px text keeps iOS from zooming the page when a field gets focus */
+      .field input, .field select, .context-menu input { font-size: 16px; }
+      .comp-btn, .btn-secondary, .btn-primary { min-height: 40px; }
+      .switch input { width: 22px; height: 22px; }
+    }
+
+    /* ---- Phone, portrait: the chart stays pinned under the site bar and the
+       controls scroll underneath it, so a part picked in the toolbar is
+       placed on a chart that is still on screen. ---- */
+    @media (max-width: 600px) {
+      .page-content { padding-top: calc(var(--nav-height) + var(--space-sm)); padding-bottom: var(--space-xl); }
+      .smith-page.container { padding: 0 var(--space-sm); }
+      .smith-header { margin-bottom: var(--space-sm); align-items: center; flex-wrap: nowrap; }
+      .smith-title { font-size: var(--text-lg); line-height: 1.2; }
+      .back-link { font-size: var(--text-sm); }
+      .smith-workspace, .smith-top { gap: var(--space-md); }
+      .build-col { gap: var(--space-md); }
+
+      .smith-top > .chart-card {
+        position: sticky; top: var(--nav-height); z-index: 20;
+        padding: 4px; border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+        margin: 0 calc(-1 * var(--space-sm));
+        border-left: none; border-right: none; border-top: none;
+      }
+      /* leave at least ~40% of the screen for the controls */
+      #chart-wrap { width: min(100%, 52vh); width: min(100%, 52svh); }
+
+      .panel { padding: var(--space-md); }
+      .parts-toolbar { padding: 8px; }
+      .tb-label { flex-basis: 62px; }
+      .field-grid { gap: var(--space-sm) var(--space-md); }
+
+      /* The placement banner floats at the bottom of the screen, where it can
+         be read while a finger is on the chart. */
+      .arm-hint.show {
+        position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
+        z-index: 60; margin: 0; padding: 10px 12px;
+        background: var(--bg-elevated); color: var(--text-primary);
+        border: 1px solid var(--accent); box-shadow: var(--shadow-lg);
+        font-size: var(--text-sm);
+      }
+      .arm-hint.show b { color: var(--accent); }
+      .hover-readout { min-width: 0; padding: 8px 10px; }
+    }
+
+    /* ---- Phone, landscape: chart and controls side by side, filling the
+       screen like the desktop layout (shared rules above), with a slimmer
+       site bar and no page title. ---- */
+    @media (orientation: landscape) and (max-height: 540px) and (min-width: 560px) and (pointer: coarse) {
+      :root { --nav-height: 44px; }
+      .nav__logo { font-size: var(--text-base); }
+      .page-content { padding-top: calc(var(--nav-height) + 6px); padding-bottom: 6px; }
+      .smith-header { display: none; }
+      .smith-page.container { padding: 0 max(var(--space-sm), env(safe-area-inset-right)) 0 max(var(--space-sm), env(safe-area-inset-left)); }
+      .smith-top { --panel-min: 260px; --gap: var(--space-sm); min-height: 200px; }
+      .smith-top > .chart-card { padding: 2px; }
+      .build-col { gap: var(--space-sm); }
+      .build-col > .panel { padding: var(--space-sm) var(--space-md); }
+      .arm-hint.show {
+        position: fixed; right: 8px; bottom: 8px; width: min(440px, 52vw); z-index: 60; margin: 0;
+        background: var(--bg-elevated); color: var(--text-primary);
+        border: 1px solid var(--accent); box-shadow: var(--shadow-lg);
+      }
+      .arm-hint.show b { color: var(--accent); }
+      /* too short to split the column: it scrolls as one */
+      .build-col { overflow-y: auto; overscroll-behavior: contain; }
+      .build-col > .panel { flex: none; overflow: visible; min-height: 0; }
+      .smith-circuit > .panel { max-height: none; overflow: visible; }
+    }
   </style>
 </head>
 
@@ -499,8 +612,10 @@
               <div class="parts-toolbar" id="parts-toolbar" role="toolbar" aria-label="Add a part">
                 <p class="parts-toolbar__title">Add part</p>
                 <div class="first-run-hint" id="first-run-hint" role="note">
-                  <p>Pick a part, move over the chart and click to place it.
+                  <p class="for-mouse">Pick a part, move over the chart and click to place it.
                     Drag any dot to adjust it, or click a part to edit or delete it. Right-click the chart for more.</p>
+                  <p class="for-touch">Pick a part, then touch the chart and slide along the circle; lift to place it.
+                    Drag any dot to adjust it, tap a part to edit or delete it. Pinch to zoom, long-press for more.</p>
                   <button type="button" class="first-run-hint__close" id="btn-dismiss-hint" aria-label="Dismiss tip">Got it</button>
                 </div>
                 <div class="tb-row">
