@@ -5,7 +5,7 @@ import { zToG } from '../rf/complex.js';
 import { COMPONENTS } from '../rf/components.js';
 import { cplx, fmt, fmtN, fmtZc } from '../rf/format.js';
 import { currentZ } from './chain.js';
-import { btnReset, btnUndo, gctx, schematic, tbReset, tbUndo, zinEl } from './dom.js';
+import { btnReset, gctx, schematic, tbReset, zinEl } from './dom.js';
 import { compValue, getZ0, stubTheta } from './params.js';
 import { S, colorFor } from './state.js';
 export function el(tag, attrs, children) {
@@ -131,7 +131,8 @@ export function renderSchematic() {
   svg.appendChild(lg);
 
   schematic.appendChild(svg);
-  if (S.traceHotIndex >= 0) setSchematicHot(S.traceHotIndex);
+  const hot = S.editIndex >= 0 ? S.editIndex : S.traceHotIndex;
+  if (hot >= 0) setSchematicHot(hot);
 }
 // inline double-line transmission-line body from (s,y)..(s+len,y)
 export function tlBox(g, s, y, len, col) {
@@ -171,6 +172,5 @@ export function renderCircuitInfo() {
     '<div style="color:var(--text-secondary); margin-top:4px;">z = ' + cplx(zin.re, zin.im) +
     ' &nbsp;·&nbsp; VSWR ' + (isFinite(vswr) ? fmt(vswr) + ':1' : '∞:1') + '</div>';
 
-  btnUndo.disabled = tbUndo.disabled = S.comps.length === 0;
   btnReset.disabled = tbReset.disabled = S.comps.length === 0;
 }

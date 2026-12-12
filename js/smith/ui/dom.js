@@ -73,3 +73,27 @@ export const readout = {
   vswr: document.getElementById('rd-vswr'),
   rl:   document.getElementById('rd-rl'),
 };
+
+// undo/redo, shareable link
+export const btnRedo   = document.getElementById('btn-redo');
+export const tbRedo    = document.getElementById('tb-redo');
+export const linkNote  = document.getElementById('link-note');
+export const btnCopyLink = document.getElementById('btn-copy-link');
+
+// part editor (context menu)
+export const cmPartEdit   = document.getElementById('cm-part-edit');
+export const peTitle      = document.getElementById('pe-title');
+export const peValueField = document.getElementById('pe-value-field');
+export const peValueLabel = document.getElementById('pe-value-label');
+export const peValue      = document.getElementById('pe-value');
+export const peValueUnit  = document.getElementById('pe-value-unit');
+export const peTlFields   = document.getElementById('pe-tl-fields');
+export const peZc         = document.getElementById('pe-zc');
+export const peLen        = document.getElementById('pe-len');
+export const peNote       = document.getElementById('pe-note');
+export const btnDeletePart = document.getElementById('btn-delete-part');
+export const btnPartClose = document.getElementById('btn-part-close');
+
+// L-network matcher
+export const tbLMatch    = document.getElementById('tb-lmatch');
+export const lmatchPanel = document.getElementById('lmatch-panel');

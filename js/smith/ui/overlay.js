@@ -52,7 +52,7 @@ export function drawChain() {
   dot(zToG(z), COL.load, 5);                       // load
   S.comps.forEach(function (c, i) {
     const col = colorFor(i);
-    const hot = i === S.traceHotIndex;
+    const hot = i === S.traceHotIndex || i === S.editIndex;
     polyline(pathEntry(z, c), col, hot ? 4 : 2);   // trace + its ending node share a colour
     z = applyEntry(z, c);
     dot(zToG(z), col, hot ? 6 : 4);
@@ -215,13 +215,24 @@ export function renderOverlay(mouse) {
 
   drawSParamTrace();
   drawChain();
-  
+  if (S.matchPreview) drawMatchPreview();
+
   if (S.armedId && mouse) { drawArmedVisuals(mouse); return; }
   if (!S.armedId && mouse) { drawInspect(mouse); drawQHighlight(); return; }
 
   drawQHighlight();
   // idle: show the current input point values
   updateReadout(currentZ(), false);
+}
+
+// dashed preview of an L-network solution, continuing from the current input point
+export function drawMatchPreview() {
+  let z = currentZ();
+  S.matchPreview.forEach(function (p) {
+    polyline(pathEntry(z, p), COL.preview, 2.5, [6, 4]);
+    z = applyEntry(z, p);
+    dot(zToG(z), COL.preview, 5);
+  });
 }
 
 // bright overlay of the constant-Q circle currently "grabbed" (after 3s dwell)

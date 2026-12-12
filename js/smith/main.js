@@ -6,6 +6,7 @@
            readouts, pointer interaction and event wiring.
    ============================================ */
 import { resLabel, resSlider } from './ui/dom.js';
+import { resetHistory, restoreFromUrl } from './ui/design.js';
 import { bindEvents } from './ui/events.js';
 import { initHint } from './ui/hint.js';
 import { RES_NAMES } from './ui/grid.js';
@@ -22,3 +23,5 @@ updatePortUI();
 syncLoad();
 resize();
 refreshAll();
+restoreFromUrl();      // a shared link (or a reload) brings its design back
+resetHistory();        // ...and that design is where undo stops

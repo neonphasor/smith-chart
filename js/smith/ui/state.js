@@ -9,6 +9,8 @@ export const S = {
   sParamData: null,              // [{f, diag: [{re,im} per port]}] — diagonal Skk
   sParamZ0: 50,                  // reference impedance of the touchstone file
   sParamNumPorts: 1,             // number of ports in the loaded file
+  sParamName: null,              // file name of the loaded Touchstone file
+  linkTs: null,                  // Touchstone file named by the link the page was opened from
   activePort: 0,                 // 0-based port currently being matched
   sParamTracePts: [],            // [{f, z, px, py}] cached trace points
   // One independent matching network per port. `comps` always aliases the
@@ -34,6 +36,8 @@ export const S = {
   tgtHotTimer: null,             // dwell timer handle
   ctxTargetIndex: -1,            // marked circle the context menu was opened on
   ctxQIndex: -1,                 // Q circle the context menu was opened on
+  editIndex: -1,                 // placed part open in the part editor
+  matchPreview: null,            // L-network solution being previewed: [{ id, dv }]
   pointerOverCanvas: false,      // cursor genuinely on the chart (not the menu)
   s11YMin: -40,                  // lower bound of the S11 plot, dB
   s11YMax: 0,                    // upper bound

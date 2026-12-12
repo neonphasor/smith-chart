@@ -54,10 +54,11 @@ test('full scripted session', async ({ page, baseURL }) => {
   // right-clicking a marked circle opens its editor
   expect(step('target editor').menu).toBe(true);
 
-  // undo / reset
-  expect(step('undo').zin).not.toBe(step('second target').zin);
+  // undo / reset. Undo steps back through every change to the design, so
+  // here it takes away the second target circle, not a part.
+  expect(step('undo').zin).toBe(step('second target').zin);
   expect(step('reset network').zin).toContain('Zin = 30.000 + j40.000 Ω');
-  expect(step('reset network').undoDisabled).toBe(true);
+  expect(step('reset network').undoDisabled).toBe(false);          // a reset can be undone
 
   // Touchstone import: load inputs lock, ports appear, junk files are rejected
   expect(step('s2p loaded').inputs.loadDisabled).toBe(true);
@@ -116,6 +117,44 @@ test('full scripted session', async ({ page, baseURL }) => {
   expect(step('toolbar placed pC').zin).not.toBe(step('toolbar placed sL').zin);
   expect(step('toolbar undo').zin).toBe(step('toolbar placed sL').zin);
   expect(step('toolbar reset').zin).toBe(step('reload after dismissing').zin);
-  expect(step('toolbar reset').tbUndoDisabled).toBe(true);
+  expect(step('toolbar reset').tbUndoDisabled).toBe(false);
   expect(step('toolbar reset').tbResetDisabled).toBe(true);
+
+  // L-network matcher: four solutions for the default load, adding one matches it
+  expect(step('matcher open').matcher).toContain('Match the load (25.000 − j30.000 Ω) to Z0 = 50 Ω at 2.00 GHz');
+  expect(step('matcher open').matcher.match(/Add/g).length).toBe(4);
+  expect(step('matcher open').matcher).toContain('Series L 4.38 nH → Shunt C 1.59 pF');
+  expect(step('matcher open').matcher).toMatch(/Low-pass · −10 dB: 1\.31 GHz – 2\.48 GHz \(59%\)/);
+  expect(step('matcher added').zin).toContain('VSWR 1.000:1');
+  expect(step('matcher added').matcher).toBeNull();
+
+  // clicking a node opens its editor without moving it; edits and deletes apply
+  expect(step('part editor').zin).toBe(step('matcher added').zin);
+  expect(step('part editor').editor).toEqual({ title: 'Shunt inductor · part 1 from the load', value: '6.6409', unit: 'nH', note: 'Δb = −0.5991' });
+  expect(step('part edited').editor.note).toBe('Δb = −1.989');
+  expect(step('part edited').zin).not.toBe(step('part editor').zin);
+  expect(step('part deleted').editor).toBeNull();
+  expect(step('part deleted').hash).toMatch(/&p=sL:[\d.]+$/);
+
+  // undo/redo walk back and forth through delete and edit, buttons and keys
+  expect(step('undo delete').zin).toBe(step('part edited').zin);
+  expect(step('undo edit').zin).toBe(step('matcher added').zin);
+  expect(step('redo edit').zin).toBe(step('part edited').zin);
+  expect(step('ctrl+z').zin).toBe(step('matcher added').zin);
+  expect(step('ctrl+shift+z').zin).toBe(step('part edited').zin);
+
+  // the URL holds the design: pasting it or reloading brings it back
+  expect(step('link: blank page').zin).toBe(step('design: fresh').zin);
+  expect(step('link: pasted').zin).toBe(step('part edited').zin);
+  expect(step('link: reloaded').zin).toBe(step('part edited').zin);
+  expect(step('link: reloaded').tbUndoDisabled).toBe(true);        // history starts at the restored design
+  expect(step('link: reset').hash).not.toContain('&p=');
+
+  // a link made with a file freezes its load, and re-importing the file keeps the network
+  expect(step('link from file').hash).toContain('&ts=amp.s2p');
+  expect(step('link from file').linkNote).toContain('amp.s2p');
+  expect(step('link from file').inputs.loadDisabled).toBe(false);
+  expect(step('file re-imported').zin).toBe(step('link from file').zin);
+  expect(step('file re-imported').inputs.loadDisabled).toBe(true);
+  expect(step('file re-imported').linkNote).toBeNull();
 });
