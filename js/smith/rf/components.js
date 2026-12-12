@@ -152,3 +152,41 @@ export function solveParam(comp, zIn, gm, z0, zcForLine) {
   else if (comp.dir < 0) dv = Math.min(0, dv);
   return { dv: dv, con: con };
 }
+
+// ---------- Physical values of placed parts (for the part editor) ----------
+// A chain entry stores a normalized delta (dv). These convert between that and
+// the value a person types: henries, farads or ohms for lumped parts, and the
+// electrical length θ (radians) for stubs.
+
+// Physical value (H, F or Ω) of a lumped part with normalized delta dv at
+// frequency f. NaN when it has no finite value (L/C at f = 0, or dv = 0).
+export function lumpedValue(comp, dv, z0, f) {
+  const w = 2 * Math.PI * f;
+  if (comp.part === 're') return comp.domain === 'z' ? dv * z0 : (dv > 0 ? z0 / dv : NaN);
+  if (!(f > 0) || dv === 0) return NaN;
+  if (comp.domain === 'z') return comp.kind === 'L' ? dv * z0 / w : 1 / (w * Math.abs(dv) * z0);
+  return comp.kind === 'C' ? dv / (z0 * w) : z0 / (w * Math.abs(dv));
+}
+
+// Inverse of lumpedValue: the normalized delta for a value in H, F or Ω.
+// NaN for values that aren't positive and finite, or L/C at f = 0.
+export function lumpedDv(comp, value, z0, f) {
+  if (!(value > 0) || !isFinite(value)) return NaN;
+  const w = 2 * Math.PI * f;
+  if (comp.part === 're') return comp.domain === 'z' ? value / z0 : z0 / value;
+  if (!(f > 0)) return NaN;
+  if (comp.domain === 'z') return comp.kind === 'L' ? w * value / z0 : -1 / (w * value * z0);
+  return comp.kind === 'C' ? w * value * z0 : -z0 / (w * value);
+}
+
+// Normalized delta of a stub of characteristic impedance zc and electrical
+// length theta (radians). Inverse of stubTheta for theta in (0, π).
+export function stubDv(comp, theta, zc, z0) {
+  const t = Math.tan(theta);
+  if (comp.domain === 'z') {
+    const X = comp.term === 'short' ? zc * t : -zc / t;
+    return X / z0;
+  }
+  const B = comp.term === 'open' ? t / zc : -1 / (zc * t);
+  return B * z0;
+}

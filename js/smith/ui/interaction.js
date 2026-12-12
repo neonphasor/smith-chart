@@ -6,7 +6,9 @@ import { renderOverlay } from './overlay.js';
 import { compUsesZc, currentStubParams } from './params.js';
 import { hideTip, refreshTip, updateArmHint } from './readout.js';
 import { renderCircuitInfo, renderSchematic, setSchematicHot } from './schematic.js';
+import { commit, updateHistoryButtons } from './design.js';
 import { dismissHint } from './hint.js';
+import { renderMatcher } from './matcher.js';
 import { S, V } from './state.js';
 import { cToG } from './view.js';
 
@@ -14,6 +16,8 @@ export function refreshAll() {
   renderSchematic();
   renderCircuitInfo();
   renderOverlay(null);
+  renderMatcher();
+  updateHistoryButtons();
 }
 
 // ---------- Arming ----------
@@ -46,7 +50,8 @@ export function commitPreview() {
     const p = currentStubParams();
     S.comps.push({ id: S.armedId, theta: S.preview.theta, zc: p.zc, eeff: p.eeff });
   } else {
-    if (Math.abs(S.preview.dv) < 1e-4) return;
+    // also refuses a non-finite value (the pointer projected onto Γ = ±1)
+    if (!(Math.abs(S.preview.dv) >= 1e-4) || !isFinite(S.preview.dv)) return;
     const entry = { id: S.armedId, dv: S.preview.dv };
     if (comp.stub) { const p = currentStubParams(); entry.zc = p.zc; entry.eeff = p.eeff; }
     S.comps.push(entry);
@@ -54,6 +59,7 @@ export function commitPreview() {
   dismissHint();                                 // they've got the idea
   setArmed(null);
   refreshAll();
+  commit();
 }
 
 // ---------- Constant-Q hover dwell ----------
@@ -137,7 +143,11 @@ export function setTargetRho(i, rho) {
   m.im = m.rho * Math.sin(ang);
 }
 
-export function setTraceHot(idx) { if (idx !== S.traceHotIndex) { S.traceHotIndex = idx; setSchematicHot(idx); } }
+export function setTraceHot(idx) {
+  if (idx === S.traceHotIndex) return;
+  S.traceHotIndex = idx;
+  setSchematicHot(S.editIndex >= 0 ? S.editIndex : idx);   // the part being edited stays lit
+}
 
 // active port's list of marked matching-target circles
 export function markedCircles() {

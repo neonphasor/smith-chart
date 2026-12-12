@@ -2,7 +2,7 @@
 import { dbToRho, gToZ, rhoToDb, rhoToVswr, vswrToRho } from '../rf/complex.js';
 import { parseTouchstone, toS1P, toS2P } from '../rf/touchstone.js';
 import { hitNode, traceAt } from './chain.js';
-import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnDeleteTarget, btnMarkTarget, btnQClose, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, cmComponents, cmQEdit, cmTargetEdit, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tbReset, tbUndo, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
+import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnCopyLink, btnDeleteTarget, btnMarkTarget, btnQClose, btnRedo, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, schematic, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tbRedo, tbReset, tbUndo, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
 import { RES_NAMES, drawGrid, parseQ, setQValue } from './grid.js';
 import { clearQHot, clearTargetHot, commitPreview, handleQDwell, handleTargetDwell, markedCircles, qUnderCursor, refreshAll, setArmed, setTargetRho, setTraceHot, targetAt } from './interaction.js';
 import { cancelScheduledRender, renderOverlay, scheduleRender } from './overlay.js';
@@ -10,22 +10,17 @@ import { compUsesZc, computeS11Sweep, computeS2PSweep, getZ0, sweepFrequencies }
 import { hideTip, refreshTip } from './readout.js';
 import { drawS11Plot } from './s11plot.js';
 import { buildPortOptions, setActivePort, syncLoad, updatePortUI } from './sparams.js';
+import { commit, designHash, redo, writeUrl, restoreFromUrl, restoreSnapshot, showLinkNote, takeSnapshot, undo } from './design.js';
+import { bindMatcher } from './matcher.js';
+import { closeContextMenu, menuOpen, showMenuAt, showMenuSection } from './menu.js';
+import { bindPartEditor, deleteEditedPart, openPartEditor } from './parteditor.js';
 import { S, V } from './state.js';
 import { cToG, resetView, resize } from './view.js';
 
 export function bindEvents() {
   // ---------- Events ----------
-  function closeContextMenu() {
-    const wasOpen = contextMenu.style.display === 'block';
-    contextMenu.style.display = 'none';
-    // The inspect visuals are frozen while the menu is open (see mouseleave).
-    // Once it closes, drop them unless the cursor is genuinely back on the chart.
-    if (wasOpen && !S.pointerOverCanvas) {
-      S.lastMouse = null;
-      clearQHot(); clearTargetHot(); setTraceHot(-1);
-      renderOverlay(null); hideTip();
-    }
-  }
+  bindPartEditor();
+  bindMatcher();
 
   document.addEventListener('click', function(e) {
     if (!contextMenu.contains(e.target)) {
@@ -37,7 +32,6 @@ export function bindEvents() {
     e.preventDefault();
     closeContextMenu();
 
-    btnUndo.disabled = S.comps.length === 0;
     btnReset.disabled = S.comps.length === 0;
 
     // Reflection coefficient under the cursor → target circle radius. Only
@@ -67,24 +61,9 @@ export function bindEvents() {
     btnMarkTarget.disabled = !S.ctxMenuTarget;
     btnClearTargets.disabled = markedCircles().length === 0;
 
-    cmComponents.style.display = (onTarget || onQ) ? 'none' : 'block';
-    cmTargetEdit.style.display = onTarget ? 'block' : 'none';
-    cmQEdit.style.display = onQ ? 'block' : 'none';
+    showMenuSection(onTarget ? 'target' : onQ ? 'q' : 'components');
     if (onTarget) syncTargetInputs(S.ctxTargetIndex);
-
-
-    contextMenu.style.display = 'block';
-    contextMenu.style.left = e.clientX + 'px';
-    contextMenu.style.top = e.clientY + 'px';
-
-    // Keep it fully within the viewport (it also scrolls internally via
-    // max-height + overflow-y in CSS, for when it's taller than the window).
-    const menuRect = contextMenu.getBoundingClientRect();
-    let left = e.clientX, top = e.clientY;
-    if (left + menuRect.width > window.innerWidth) left = window.innerWidth - menuRect.width - 10;
-    if (top + menuRect.height > window.innerHeight) top = window.innerHeight - menuRect.height - 10;
-    contextMenu.style.left = Math.max(10, left) + 'px';
-    contextMenu.style.top = Math.max(10, top) + 'px';
+    showMenuAt(e.clientX, e.clientY);
   });
 
   hoverCanvas.addEventListener('mousemove', function (e) {
@@ -150,6 +129,7 @@ export function bindEvents() {
   hoverCanvas.addEventListener('mousedown', function (e) {
     if (e.button !== 0) return;                   // left button only — a right
                                                   // click must not start a pan
+    pendingEdit = null;
     if (S.armedId) return;                          // arming uses click-to-place
     const rect = hoverCanvas.getBoundingClientRect();
     const m = { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -157,6 +137,10 @@ export function bindEvents() {
     if (hit) {
       e.preventDefault();
       clearQHot();
+      // A click on a node without moving opens the part's editor and must
+      // leave its value alone, so remember the design as it was.
+      hit.downAt = m;
+      hit.before = takeSnapshot();
       S.dragging = hit;
       S.lastMouse = m; S.lastClient = { x: e.clientX, y: e.clientY };
       renderOverlay(m);
@@ -182,18 +166,30 @@ export function bindEvents() {
       refreshTip(e.clientX, e.clientY);
     } else {
       // Initiate pan
-      S.dragging = { pan: true, startX: m.x, startY: m.y, startPanX: S.panX, startPanY: S.panY };
+      S.dragging = { pan: true, startX: m.x, startY: m.y, startPanX: S.panX, startPanY: S.panY, downAt: m };
       hoverCanvas.style.cursor = 'grabbing';
     }
   });
+  // Set on mouseup when a press on a part didn't move; the click that
+  // follows opens that part's editor.
+  let pendingEdit = null;
   window.addEventListener('mouseup', function () {
     if (S.dragging) {
+      const d = S.dragging;
       cancelScheduledRender();
       S.dragging = null;
       armHint.classList.remove('show');
       hoverCanvas.style.cursor = S.armedId ? 'pointer' : 'crosshair';
       hideTip();
+      const still = d.downAt && !d.wheeled && S.lastMouse &&
+        Math.hypot(S.lastMouse.x - d.downAt.x, S.lastMouse.y - d.downAt.y) < 3;
+      if (still && d.before && takeSnapshot().key !== d.before.key) restoreSnapshot(d.before);
+      if (still) {
+        if (d.index != null) pendingEdit = d.index;
+        else if (d.pan) { const t = traceAt(d.downAt, 6); if (t >= 0) pendingEdit = t; }
+      }
       refreshAll();
+      commit();
     }
   });
   // Shift+double-click resets the view. Driven off 'click' with our own
@@ -203,7 +199,16 @@ export function bindEvents() {
   let lastShiftClickTime = 0;
   const FAST_DBLCLICK_MS = 250;
   hoverCanvas.addEventListener('click', function (e) {
-    if (contextMenu.style.display === 'block') return;
+    if (pendingEdit != null) {
+      const i = pendingEdit;
+      pendingEdit = null;
+      if (!S.armedId && !e.shiftKey) {
+        e.stopPropagation();                        // the document handler would close it again
+        openPartEditor(i, e.clientX, e.clientY);
+        return;
+      }
+    }
+    if (menuOpen()) return;
     if (S.armedId) { commitPreview(); return; }
     if (!e.shiftKey) { lastShiftClickTime = 0; return; }
     const now = performance.now();
@@ -223,6 +228,7 @@ export function bindEvents() {
     if (S.dragging && S.dragging.index != null && compUsesZc(S.comps[S.dragging.index].id)) {
       const entry = S.comps[S.dragging.index];
       entry.zc = Math.max(1, Math.min(1000, Math.round(entry.zc + st * (e.shiftKey ? 1 : 5))));
+      S.dragging.wheeled = true;
       if (S.lastMouse) renderOverlay(S.lastMouse);
       refreshTip(e.clientX, e.clientY);
       return true;
@@ -291,23 +297,83 @@ export function bindEvents() {
       closeContextMenu();
     });
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { setArmed(null); closeContextMenu(); } });
+  function typingIn(el) {
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { setArmed(null); closeContextMenu(); return; }
+    // Fields keep the browser's own undo and Delete
+    if (typingIn(e.target)) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.altKey && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); closeContextMenu(); return; }
+    if (mod && !e.altKey && k === 'y') { e.preventDefault(); redo(); closeContextMenu(); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && S.editIndex >= 0) { e.preventDefault(); deleteEditedPart(); }
+  });
 
-  // Undo / Reset live both in the context menu and in the parts toolbar
+  // Undo / Redo / Reset live both in the context menu and in the parts toolbar.
+  // Undo and Redo step through every change to the design, not only parts.
   [btnUndo, tbUndo].forEach(function (b) {
-    b.addEventListener('click', function () { S.comps.pop(); setArmed(null); refreshAll(); closeContextMenu(); });
+    b.addEventListener('click', function () { closeContextMenu(); undo(); });
+  });
+  [btnRedo, tbRedo].forEach(function (b) {
+    b.addEventListener('click', function () { closeContextMenu(); redo(); });
   });
   [btnReset, tbReset].forEach(function (b) {
-    b.addEventListener('click', function () { S.comps.length = 0; setArmed(null); refreshAll(); closeContextMenu(); });
+    b.addEventListener('click', function () { S.comps.length = 0; setArmed(null); refreshAll(); closeContextMenu(); commit(); });
+  });
+
+  // Clicking a part in the schematic opens its editor; hovering it lights up
+  // its trace on the chart.
+  schematic.addEventListener('click', function (e) {
+    const item = e.target.closest && e.target.closest('.sch-item');
+    if (!item) return;
+    const i = parseInt(item.getAttribute('data-ci'), 10);
+    if (isNaN(i)) return;
+    e.stopPropagation();
+    openPartEditor(i, e.clientX, e.clientY);
+  });
+  schematic.addEventListener('mouseover', function (e) {
+    const item = e.target.closest && e.target.closest('.sch-item');
+    const i = item ? parseInt(item.getAttribute('data-ci'), 10) : -1;
+    if (S.editIndex >= 0 || S.dragging) return;
+    setTraceHot(isNaN(i) ? -1 : i);
+    renderOverlay(S.lastMouse);
+  });
+  schematic.addEventListener('mouseleave', function () {
+    if (S.editIndex >= 0 || S.dragging) return;
+    setTraceHot(-1);
+    renderOverlay(S.lastMouse);
+  });
+
+  // The address bar always holds the design; this just copies it.
+  btnCopyLink.addEventListener('click', function () {
+    const url = location.href.split('#')[0] + designHash();
+    try { history.replaceState(history.state, '', url); } catch { /* sandboxed */ }
+    const label = btnCopyLink.textContent;
+    function done(t) { btnCopyLink.textContent = t; setTimeout(function () { btnCopyLink.textContent = label; }, 1600); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { done('Copied ✓'); }, function () { done('Copy the address bar'); });
+    } else {
+      done('Copy the address bar');
+    }
+  });
+  // A link pasted into this tab's address bar (only the fragment changed)
+  window.addEventListener('hashchange', function () {
+    if (location.hash === designHash()) return;
+    if (restoreFromUrl()) commit();
   });
   btnCancel.addEventListener('click', function () { setArmed(null); closeContextMenu(); });
 
   btnMarkTarget.addEventListener('click', function () {
     if (S.ctxMenuTarget) { markedCircles().push(S.ctxMenuTarget); S.ctxMenuTarget = null; renderOverlay(S.lastMouse); }
     closeContextMenu();
+    commit();
   });
   btnClearTargets.addEventListener('click', function () {
-    markedCircles().length = 0; clearTargetHot(); renderOverlay(S.lastMouse); closeContextMenu();
+    markedCircles().length = 0; clearTargetHot(); renderOverlay(S.lastMouse); closeContextMenu(); commit();
   });
 
   // Keep the three equivalent value fields in step with the circle. `skip` is
@@ -332,6 +398,7 @@ export function bindEvents() {
       syncTargetInputs(S.ctxTargetIndex, input);
       renderOverlay(S.lastMouse);
     });
+    input.addEventListener('change', function () { commit(); });
   }
   bindTargetInput(tgtGammaIn, function (v) { return v; });
   bindTargetInput(tgtVswrIn,  vswrToRho);
@@ -347,6 +414,7 @@ export function bindEvents() {
       renderOverlay(S.lastMouse);
     }
     closeContextMenu();
+    commit();
   });
   function downloadText(text, filename, mime) {
     const blob = new Blob([text], { type: mime || 'text/plain' });
@@ -375,6 +443,7 @@ export function bindEvents() {
 
   sparamPortSel.addEventListener('change', function () {
     setActivePort(parseInt(sparamPortSel.value, 10));
+    writeUrl();                                     // the link carries the port on screen
   });
 
   sparamFileIn.addEventListener('change', function(e) {
@@ -385,6 +454,12 @@ export function bindEvents() {
       const m = file.name.match(/\.s(\d+)p$/i);
       const res = parseTouchstone(ev.target.result, m ? parseInt(m[1], 10) : 0);
       if (res.data.length > 0 && res.nPorts > 0) {
+        // Re-importing the file a link was saved from keeps that link's
+        // network on port 1 (the link froze the load; this brings back the trace).
+        const keep = S.linkTs && S.linkTs === file.name && !S.sParamData
+          ? { comps: S.comps.slice(), marks: markedCircles().slice() } : null;
+        S.linkTs = null; showLinkNote(null);
+        S.sParamName = file.name;
         S.sParamZ0 = res.z0;
         S.sParamData = res.data;
         S.sParamNumPorts = res.nPorts;
@@ -392,13 +467,16 @@ export function bindEvents() {
         S.compsByPort = [];                       // one empty network per port
         S.markedByPort = [];                      // and one independent target set per port
         for (let k = 0; k < S.sParamNumPorts; k++) { S.compsByPort.push([]); S.markedByPort.push([]); }
+        if (keep) { S.compsByPort[0] = keep.comps; S.markedByPort[0] = keep.marks; }
         S.comps = S.compsByPort[0];
         clearTargetHot(); S.ctxTargetIndex = -1;
+        setArmed(null);
         btnClearSparam.style.display = 'inline-block';
         buildPortOptions();
         updatePortUI();
         syncLoad();
         refreshAll();
+        commit();
       } else {
         alert(res.error || 'Could not parse valid S-parameter data from this file.');
       }
@@ -408,6 +486,7 @@ export function bindEvents() {
 
   btnClearSparam.addEventListener('click', function() {
     S.sParamData = null;
+    S.sParamName = null;
     S.sParamNumPorts = 1;
     S.activePort = 0;
     S.compsByPort = [[]];
@@ -420,6 +499,7 @@ export function bindEvents() {
     updatePortUI();
     syncLoad();
     refreshAll();
+    commit();
   });
 
   [loadRIn, loadXIn].forEach(function (inp) {
@@ -433,6 +513,10 @@ export function bindEvents() {
   [freqIn, freqUnit].forEach(function (inp) {
     inp.addEventListener('input', function () { syncLoad(); refreshAll(); });
     inp.addEventListener('change', function () { syncLoad(); refreshAll(); });
+  });
+  // a finished edit of any design field is one undo step (and updates the link)
+  [loadRIn, loadXIn, z0Input, freqIn, freqUnit, sparamFminIn, sparamFmaxIn].forEach(function (inp) {
+    inp.addEventListener('change', function () { commit(); });
   });
   [stubZcIn, stubEeffIn].forEach(function (inp) {
     inp.addEventListener('input', function () { refreshAll(); });

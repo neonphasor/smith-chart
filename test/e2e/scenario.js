@@ -459,12 +459,12 @@ export async function runScenario(page, baseURL) {
       };
     };
     await page.evaluate(function () { localStorage.clear(); });
-    await page.reload();
+    await page.goto(baseURL);   // not reload(): that would keep the design saved in the URL
     await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
     await snap('fresh visit', uiInfo);
     await page.click('#btn-dismiss-hint');
     await snap('hint dismissed', uiInfo);
-    await page.reload();
+    await page.goto(baseURL);   // not reload(): that would keep the design saved in the URL
     await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
     await snap('reload after dismissing', uiInfo);
 
@@ -496,7 +496,7 @@ export async function runScenario(page, baseURL) {
 
     // a first-time visitor's hint also goes away once they place a part
     await page.evaluate(function () { localStorage.clear(); });
-    await page.reload();
+    await page.goto(baseURL);   // not reload(): that would keep the design saved in the URL
     await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
     await page.click('#parts-toolbar [data-comp="sR"]');
     {
@@ -505,6 +505,99 @@ export async function runScenario(page, baseURL) {
       await page.mouse.click(p.x, p.y);
     }
     await snap('hint gone after first part', uiInfo);
+  }
+
+  // ---- 13. undo/redo of any change, editing and deleting parts, the link, the L-matcher ----
+  if (await page.locator('#tb-redo').count() === 0) {
+    obs.push({ step: 'design history: not present in this version' });
+  } else {
+    const designInfo = function () {
+      const vis = function (id) { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none' && !e.hidden; };
+      return {
+        hash: location.hash,
+        tbUndoDisabled: document.getElementById('tb-undo').disabled,
+        tbRedoDisabled: document.getElementById('tb-redo').disabled,
+        editor: vis('cm-part-edit') && document.getElementById('smith-context-menu').style.display === 'block' ? {
+          title: document.getElementById('pe-title').textContent,
+          value: document.getElementById('pe-value').value,
+          unit: document.getElementById('pe-value-unit').textContent,
+          note: document.getElementById('pe-note').textContent,
+        } : null,
+        matcher: vis('lmatch-panel') ? document.getElementById('lmatch-panel').innerText.replace(/\s+/g, ' ').trim() : null,
+        linkNote: vis('link-note') ? document.getElementById('link-note').textContent : null,
+      };
+    };
+    const fresh = async function () {
+      await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+      await page.waitForFunction(function () { const c = document.getElementById('grid-canvas'); return c && c.width > 0; });
+    };
+    await page.goto(baseURL);
+    await fresh();
+    await snap('design: fresh', designInfo);
+
+    await page.click('#tb-lmatch');
+    await snap('matcher open', designInfo);
+    await page.locator('#lmatch-panel .lm-sol').first().hover();
+    await snap('matcher preview', designInfo);
+    await page.locator('#lmatch-panel .lm-sol').first().click();
+    await snap('matcher added', designInfo);
+
+    // click (without dragging) the first part's node: opens its editor, value untouched
+    const n1 = await page.evaluate(function () {
+      return import('./js/smith/ui/chain.js').then(function (m) {
+        const z = m.chainNodes()[1].z, d = (z.re + 1) * (z.re + 1) + z.im * z.im;
+        return { re: (z.re * z.re - 1 + z.im * z.im) / d, im: 2 * z.im / d };
+      });
+    });
+    {
+      const p = await at(n1.re, n1.im);
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.click(p.x, p.y);
+    }
+    await snap('part editor', designInfo);
+    await page.locator('#pe-value').fill('2');
+    await page.locator('#pe-value').press('Enter');
+    await snap('part edited', designInfo);
+    await page.click('#btn-delete-part');
+    await snap('part deleted', designInfo);
+    await page.click('#tb-undo');
+    await snap('undo delete', designInfo);
+    await page.click('#tb-undo');
+    await snap('undo edit', designInfo);
+    await page.click('#tb-redo');
+    await snap('redo edit', designInfo);
+    await page.locator('body').click({ position: { x: 5, y: 300 } });
+    await page.keyboard.press('Control+z');
+    await snap('ctrl+z', designInfo);
+    await page.keyboard.press('Control+Shift+z');
+    await snap('ctrl+shift+z', designInfo);
+
+    // the link: open it fresh (the fragment alone changes → hashchange), then reload
+    const link = await page.evaluate(function () { return location.hash; });
+    await page.goto(baseURL);
+    await fresh();
+    await snap('link: blank page', designInfo);
+    await page.goto(baseURL + link);
+    await snap('link: pasted', designInfo);
+    await page.reload();
+    await fresh();
+    await snap('link: reloaded', designInfo);
+    await page.click('#tb-reset');
+    await snap('link: reset', designInfo);
+
+    // a link saved with a Touchstone file freezes the load and names the file;
+    // importing that file again keeps the network
+    await page.setInputFiles('#sparam-file', { name: 'amp.s2p', mimeType: 'text/plain', buffer: Buffer.from(synthS2P()) });
+    await place('line', 0.3, -0.4);
+    const tsLink = await page.evaluate(function () { return location.hash; });
+    await page.goto(baseURL);
+    await page.goto(baseURL + tsLink);
+    await page.reload();
+    await fresh();
+    await snap('link from file', designInfo);
+    await page.setInputFiles('#sparam-file', { name: 'amp.s2p', mimeType: 'text/plain', buffer: Buffer.from(synthS2P()) });
+    await snap('file re-imported', designInfo);
+    await page.click('#btn-clear-sparam');
   }
 
   return { obs, pixels, exports: exportsSeen };

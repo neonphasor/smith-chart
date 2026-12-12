@@ -194,6 +194,7 @@
     .tb-row .comp-btn { padding: 5px 4px; min-width: 0; }
     .tb-params { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); margin: 8px 0 0; }
     .parts-toolbar .row-actions { margin-top: 8px; }
+    .parts-toolbar .row-actions .btn-secondary { white-space: nowrap; padding-left: 4px; padding-right: 4px; }
     .first-run-hint {
       display: none; gap: 8px; align-items: flex-start;
       background: var(--accent-light); color: var(--text-primary);
@@ -323,6 +324,29 @@
     }
 
 
+    /* ---- Part editor (context menu) ---- */
+    #cm-part-edit { width: 220px; }
+    .pe-note { margin: 8px 0 0; font-size: var(--text-xs); color: var(--text-secondary); font-family: var(--font-mono); line-height: 1.4; }
+    .pe-note:empty { display: none; }
+    .sch-item[data-ci]:not([data-ci="load"]) { cursor: pointer; }
+
+    /* ---- L-network matcher ---- */
+    .lmatch-panel { margin: 4px 0 8px; font-size: var(--text-xs); }
+    .lmatch-panel[hidden] { display: none; }
+    .lm-head { color: var(--text-secondary); margin: 0 0 6px; line-height: 1.4; }
+    .lm-sols { display: flex; flex-direction: column; gap: 6px; }
+    .lm-sol {
+      display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
+      border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
+      padding: 6px 8px; cursor: pointer; color: var(--text-primary); font: inherit;
+    }
+    .lm-sol:hover, .lm-sol:focus-visible { border-color: var(--accent); }
+    .lm-sol__body { flex: 1; min-width: 0; }
+    .lm-sol__parts { font-weight: 600; }
+    .lm-sol__meta { color: var(--text-secondary); margin-top: 2px; }
+    .lm-sol__add { flex: none; color: var(--accent); font-weight: 700; }
+    .lm-best { color: var(--accent); font-weight: 600; }
+
     /* ---- Target-circle edit fields (context menu) ---- */
     .tgt-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
 
@@ -410,7 +434,7 @@
                 <p class="parts-toolbar__title">Add part</p>
                 <div class="first-run-hint" id="first-run-hint" role="note">
                   <p>Pick a part, move over the chart and click to place it.
-                    Drag any dot to adjust it. Right-click the chart for more.</p>
+                    Drag any dot to adjust it, or click a part to edit or delete it. Right-click the chart for more.</p>
                   <button type="button" class="first-run-hint__close" id="btn-dismiss-hint" aria-label="Dismiss tip">Got it</button>
                 </div>
                 <div class="tb-row">
@@ -449,6 +473,13 @@
                     <button type="button" class="comp-btn" data-comp="tss" title="Series short stub">Short</button>
                   </div>
                 </div>
+                <div class="tb-row">
+                  <span class="tb-label">Auto match</span>
+                  <div class="comp-btns">
+                    <button type="button" class="comp-btn" id="tb-lmatch" aria-expanded="false" aria-controls="lmatch-panel" title="List the L-networks that match the current point to Z₀">L-network</button>
+                  </div>
+                </div>
+                <div class="lmatch-panel" id="lmatch-panel" hidden></div>
                 <div class="tb-params">
                   <div class="field">
                     <label for="stub-zc">Line / stub Z<sub>c</sub></label>
@@ -460,8 +491,9 @@
                   </div>
                 </div>
                 <div class="row-actions">
-                  <button type="button" class="btn-secondary" id="tb-undo" disabled>↶ Undo</button>
-                  <button type="button" class="btn-secondary" id="tb-reset" disabled>Reset</button>
+                  <button type="button" class="btn-secondary" id="tb-undo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
+                  <button type="button" class="btn-secondary" id="tb-redo" disabled title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+                  <button type="button" class="btn-secondary" id="tb-reset" disabled title="Remove every part">Reset</button>
                 </div>
               </div>
               <div class="arm-hint" id="arm-hint"></div>
@@ -475,6 +507,7 @@
                     <button id="btn-clear-sparam" class="btn-secondary" style="flex: 0 0 auto; padding: 4px 8px; display: none;">Clear</button>
                   </div>
                   <p class="sparam-warning" id="sparam-warning" role="status"></p>
+                  <p class="sparam-warning" id="link-note" role="status"></p>
                 </div>
                 <div class="field" id="sparam-port-field" style="grid-column: 1 / -1; margin-bottom: var(--space-sm); display: none;">
                   <label for="sparam-port">Match port</label>
@@ -523,6 +556,7 @@
               <div class="row-actions" style="margin-top: var(--space-md);">
                 <button class="btn-secondary" id="btn-export-s1p" style="flex:1;">Export S1P</button>
                 <button class="btn-secondary" id="btn-export-s2p" style="flex:1;">Export S2P</button>
+                <button class="btn-secondary" id="btn-copy-link" style="flex:1;" title="The address bar always holds a link to this design">Copy link</button>
               </div>
 
               <details class="disp-dropdown" id="display-options">
@@ -632,6 +666,7 @@
       </div>
       <div class="row-actions" style="margin-top: 12px;">
         <button class="btn-secondary" id="btn-undo" disabled>↶ Undo</button>
+        <button class="btn-secondary" id="btn-redo" disabled>↷ Redo</button>
         <button class="btn-secondary" id="btn-reset" disabled>Reset</button>
       </div>
       <div class="row-actions" style="margin-top: 6px;">
@@ -666,6 +701,34 @@
       </div>
       <div class="row-actions" style="margin-top: 6px;">
         <button class="btn-primary" id="btn-target-close" style="flex:1;">Close</button>
+      </div>
+    </div>
+
+    <!-- Shown instead of the palette when clicking or right-clicking a placed part -->
+    <div id="cm-part-edit" style="display: none;">
+      <div class="cm-group">
+        <div class="cm-title" id="pe-title">Part</div>
+        <div class="field" id="pe-value-field">
+          <label for="pe-value" id="pe-value-label">Value</label>
+          <div class="input-row"><input type="number" id="pe-value" min="0" step="any"><span class="unit" id="pe-value-unit"></span></div>
+        </div>
+        <div class="tgt-fields" id="pe-tl-fields">
+          <div class="field">
+            <label for="pe-zc">Z<sub>c</sub></label>
+            <div class="input-row"><input type="number" id="pe-zc" min="1" max="1000" step="1"><span class="unit">Ω</span></div>
+          </div>
+          <div class="field">
+            <label for="pe-len">Length</label>
+            <div class="input-row"><input type="number" id="pe-len" min="0" step="1"><span class="unit">°</span></div>
+          </div>
+        </div>
+        <p class="pe-note" id="pe-note"></p>
+      </div>
+      <div class="row-actions" style="margin-top: 12px;">
+        <button class="btn-secondary" id="btn-delete-part" style="flex:1;">Delete part</button>
+      </div>
+      <div class="row-actions" style="margin-top: 6px;">
+        <button class="btn-primary" id="btn-part-close" style="flex:1;">Close</button>
       </div>
     </div>
 
