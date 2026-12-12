@@ -43,7 +43,7 @@ export function schLabels(comp, inst) {
 
 export function renderSchematic() {
   schematic.innerHTML = '';
-  const railY = 46, gndY = 122, symLen = 40, leftPad = 34, rightPad = 20, baseSlot = 70;
+  const railY = 30, gndY = 100, symLen = 40, leftPad = 34, rightPad = 20, baseSlot = 70;
   const z0 = getZ0();
 
   const order = [];                       // left(source) -> right(load), keep comps index

@@ -106,7 +106,7 @@
             </div>
             <div class="props props--stack">
               <div class="field">
-                <label for="stub-zc">Line Z<sub>c</sub></label>
+                <label for="stub-zc" title="Characteristic impedance of new lines and stubs">Z<sub>c</sub></label>
                 <div class="input-row"><input type="number" id="stub-zc" value="50" min="1" step="1"><span class="unit">Ω</span></div>
               </div>
               <div class="field">
@@ -119,12 +119,16 @@
           <details class="dock-sec" id="display-options" open>
             <summary class="sec-head">Display</summary>
             <div class="sec-body">
-              <label class="switch"><input type="checkbox" id="opt-readout" checked> Hover readout</label>
-              <label class="switch"><input type="checkbox" id="opt-impedance" checked><span class="swatch swatch--z"></span> Impedance (r, x)</label>
-              <label class="switch"><input type="checkbox" id="opt-admittance"><span class="swatch swatch--y"></span> Admittance (g, b)</label>
-              <label class="switch"><input type="checkbox" id="opt-q"><span class="swatch swatch--q"></span> Constant-Q</label>
+              <div class="switches">
+              <label class="switch" title="Hover readout that follows the cursor"><input type="checkbox" id="opt-readout" checked> Readout</label>
+              <label class="switch" title="Impedance grid (r, x)"><input type="checkbox" id="opt-impedance" checked><span class="swatch swatch--z"></span> Z grid</label>
+              <label class="switch" title="Admittance grid (g, b)"><input type="checkbox" id="opt-admittance"><span class="swatch swatch--y"></span> Y grid</label>
+              <label class="switch" title="Constant-Q circles (right-click one to set Q)"><input type="checkbox" id="opt-q"><span class="swatch swatch--q"></span> Q circles</label>
+              </div>
+              <div class="res-row">
               <label class="field-label" for="opt-resolution">Grid: <span id="resolution-label">Standard</span></label>
               <input type="range" id="opt-resolution" min="1" max="5" step="1" value="2">
+              </div>
             </div>
           </details>
         </aside>
