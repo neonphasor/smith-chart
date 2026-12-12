@@ -31,7 +31,7 @@
 
   --tb-h: 30px;             /* command bar */
   --sb-h: 32px;             /* status bar: two short lines */
-  --left-w: 168px;
+  --left-w: 176px;
   --right-w: clamp(300px, 28vw, 560px);
 
   /* legacy names still used by inline styles written from JS */
@@ -208,15 +208,18 @@ details:not([open]) > summary.sec-head { border-bottom: none; }
 .pal-label { display: block; font-size: var(--fs-sm); color: var(--text-2); margin-bottom: 2px; }
 
 /* ---------- Display settings ---------- */
-.switch { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; user-select: none; }
+.switch { display: flex; align-items: center; gap: 4px; padding: 2px 0; cursor: pointer; user-select: none; }
 .switch input { width: 13px; height: 13px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .swatch { width: 9px; height: 9px; flex: none; }
 .swatch--z { background: #c0392b; }
 .swatch--y { background: #2166ac; }
 .swatch--q { background: #7c3aed; }
+.switches { display: grid; grid-template-columns: max-content max-content; justify-content: space-between; gap: 0 6px; }
+.res-row { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.res-row .field-label { margin: 0; flex: none; }
 .field-label { display: block; margin-top: 6px; font-size: var(--fs-sm); color: var(--text-2); }
 #resolution-label { color: var(--text); font-weight: 600; }
-#opt-resolution { width: 100%; height: 16px; accent-color: var(--accent); cursor: pointer; }
+#opt-resolution { flex: 1; min-width: 0; width: 100%; height: 16px; accent-color: var(--accent); cursor: pointer; }
 
 /* ---------- Chart ---------- */
 .chart-area { position: relative; background: var(--bg); }
@@ -267,10 +270,11 @@ details:not([open]) > summary.sec-head { border-bottom: none; }
 }
 
 .lmatch-sec:has(> #lmatch-panel[hidden]) { display: none; }
-.lmatch-panel { padding: 6px 8px 8px; font-size: var(--fs-sm); }
+.lmatch-panel { padding: 4px 8px 6px; font-size: var(--fs-sm); }
 .lmatch-panel[hidden] { display: none; }
 .lm-head { color: var(--text-2); margin: 0 0 4px; line-height: 1.4; }
 .lm-sols { display: flex; flex-direction: column; gap: 2px; }
+.lm-sols + .lm-head { margin-top: 4px !important; color: var(--text-3); }
 .lm-sol {
   display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
   border: 1px solid var(--border-soft); border-radius: 2px; background: var(--raised);
@@ -367,10 +371,47 @@ details:not([open]) > summary.sec-head { border-bottom: none; }
     display: grid; place-items: center;
   }
   .chart-card { width: calc(min(100cqw, 100cqh) - 12px); height: calc(min(100cqw, 100cqh) - 12px); }
+
+  /* Compact palette: one row per group, label on the left. The +jX / −jB
+     hints move to the tooltips. */
+  .palette { gap: 3px; padding: 5px 8px 6px; }
+  .pal-group { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: center; gap: 4px; }
+  .pal-label { margin: 0; white-space: nowrap; }
+  .palette .comp-btn { height: 20px; line-height: 18px; font-size: var(--fs-sm); }
+  .palette .comp-btn small { display: none; }
+  .props--stack { grid-template-columns: 1fr 1fr; gap: 4px 6px; padding: 5px 8px; }
+  .props--stack .field { grid-template-columns: auto minmax(0, 1fr); }
+  .props--stack .unit { min-width: 8px; }
+  .sec-body { padding: 4px 8px 6px; }
+  .switch { padding: 1px 0; }
+
+  /* Right dock: the |S11| plot takes whatever height is left, so the dock
+     only scrolls when the window is very short. */
+  .dock--right { display: flex; flex-direction: column; }
+  .dock--right > .dock-sec { flex: none; }
+  .zin-summary { line-height: 1.4; }
+  .circuit-view { gap: 4px; padding: 4px 8px 6px; }
+}
+
+/* In a short window the L-network list borrows the schematic's space while
+   it is open (its first line already shows the impedance being matched). */
+@media (min-width: 861px) and (max-height: 760px) {
+  .dock--right:has(#lmatch-panel:not([hidden])) .schematic-wrap { display: none; }
+}
+
+/* details elements that can lay out their content (::details-content) let
+   the S11 panel stretch; elsewhere it keeps a fixed height. */
+@supports selector(::details-content) {
+  @media (min-width: 861px), (orientation: landscape) and (max-height: 540px) and (min-width: 560px) and (pointer: coarse) {
+    .dock--right > #s11-panel[open] { flex: 1 1 0; min-height: 130px; display: flex; flex-direction: column; }
+    #s11-panel::details-content { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #s11-panel .s11-wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    #s11-panel #s11-canvas { flex: 1 1 auto; min-height: 0; height: auto; }
+  }
 }
 
 @media (min-width: 861px) and (max-width: 1180px) {
-  :root { --left-w: 150px; --right-w: 280px; }
+  :root { --left-w: 168px; --right-w: 280px; }
 }
 
 /* ============================================================
@@ -468,7 +509,10 @@ button, summary, select, .comp-btn, .lm-sol { touch-action: manipulation; }
   .props { grid-template-columns: 1fr; }
   .props .field { grid-template-columns: 52px minmax(0, 1fr); }
   .comp-btn, .btn-secondary, .btn-primary, .tb-btn { min-height: 32px; }
-  .comp-btn { line-height: 30px; }
+  .comp-btn, .palette .comp-btn { line-height: 30px; }
+  .pal-group { display: block; }
+  .pal-label { margin-bottom: 2px; }
+  .props--stack { grid-template-columns: 1fr 1fr; }
   .arm-hint.show {
     position: fixed; right: 8px; bottom: 8px; width: min(440px, 52vw); z-index: 60;
     padding: 8px 10px; background: var(--panel); border: 1px solid var(--accent); box-shadow: var(--shadow);
