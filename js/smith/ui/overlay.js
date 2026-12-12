@@ -4,7 +4,7 @@ import { COMPONENTS, applyComp, lineTransform } from '../rf/components.js';
 import { cplx, engFmt, fmtN, fmtZc } from '../rf/format.js';
 import { currentZ, pathEntry, pathGamma, pathLine, prefixNode } from './chain.js';
 import { armHint, chkQ, freqIn, freqUnit, hctx, hoverCanvas, loadRIn, loadXIn, sparamFmaxIn, sparamFminIn } from './dom.js';
-import { clipUnit, parseQ } from './grid.js';
+import { clipUnit, gArc, parseQ } from './grid.js';
 import { applyEntry, applyEntryAtFreq, compUsesZc, compValue, currentStubParams, getFreq, getZ0, portRefl, solveParam } from './params.js';
 import { updateArmHint, updateReadout } from './readout.js';
 import { drawS11Plot } from './s11plot.js';
@@ -14,13 +14,10 @@ import { COL, S, V, colorFor } from './state.js';
 import { cToG, gToC } from './view.js';
 
 export function drawConstraintCircle(con) {
-  hctx.save(); clipUnit(hctx);
+  hctx.save();
   hctx.strokeStyle = COL.constraint; hctx.lineWidth = 1; hctx.setLineDash([3, 3]);
   if (con.kind === 'line') { hctx.beginPath(); hctx.moveTo(V.cx - V.R, V.cy); hctx.lineTo(V.cx + V.R, V.cy); hctx.stroke(); }
-  else {
-    const c = gToC(con.cx, con.cy);
-    hctx.beginPath(); hctx.arc(c[0], c[1], con.rad * V.R, 0, 2 * Math.PI); hctx.stroke();
-  }
+  else gArc(hctx, con.cx, con.cy, con.rad, 'in');   // no clip: see gArc
   hctx.restore();
 }
 
@@ -241,12 +238,9 @@ export function drawQHighlight() {
   const qs = parseQ(); const Q = qs[S.qHotIndex];
   if (Q == null) return;
   const rad = Math.sqrt(1 + 1 / (Q * Q));
-  hctx.save(); clipUnit(hctx);
+  hctx.save();
   hctx.strokeStyle = COL.qHot; hctx.lineWidth = 3; hctx.setLineDash([]);
-  [-1 / Q, 1 / Q].forEach(function (cyv) {
-    const c = gToC(0, cyv);
-    hctx.beginPath(); hctx.arc(c[0], c[1], rad * V.R, 0, 2 * Math.PI); hctx.stroke();
-  });
+  [-1 / Q, 1 / Q].forEach(function (cyv) { gArc(hctx, 0, cyv, rad, 'in'); });
   hctx.restore();
 }
 

@@ -15,10 +15,32 @@ export const RES_LEVELS = [
 export const RES_NAMES = ['Coarse', 'Standard', 'Fine', 'Finer', 'Dense'];
 export const MAJOR = new Set([0.2, 0.5, 1, 2, 5]);
 // ---------- Grid ----------
-export function gCircle(ctx, gcx, gcy, gr) {
+// Stroke only the part of a grid circle that lies inside (part 'in') or
+// outside (part 'out') the unit circle, as one plain arc. The grid is drawn
+// this way rather than by clipping whole circles to the unit circle: on
+// iPhone (WebKit) clipped strokes of these large circles came out with
+// pieces missing. Works in canvas pixels, so zoom and pan need nothing extra.
+export function gArc(ctx, gcx, gcy, gr, part) {
   const [ccx, ccy] = gToC(gcx, gcy);
+  const r = gr * V.R, R = V.R;
+  const d = Math.hypot(V.cx - ccx, V.cy - ccy);
+  const eps = 1e-6 * R;
+  let inside;                                     // null = crosses the unit circle
+  if (d + r <= R + eps) inside = true;            // within it (or touching it from inside)
+  else if (d >= R + r - eps || d + R <= r + eps) inside = false;
+  else inside = null;
   ctx.beginPath();
-  ctx.arc(ccx, ccy, gr * V.R, 0, 2 * Math.PI);
+  if (inside !== null) {
+    if (inside !== (part === 'in')) return;
+    ctx.arc(ccx, ccy, r, 0, 2 * Math.PI);
+  } else {
+    // the arc facing the unit circle's centre is the inside part
+    const phi = Math.atan2(V.cy - ccy, V.cx - ccx);
+    const c = Math.max(-1, Math.min(1, (d * d + r * r - R * R) / (2 * d * r)));
+    const a = Math.acos(c);
+    if (part === 'in') ctx.arc(ccx, ccy, r, phi - a, phi + a);
+    else ctx.arc(ccx, ccy, r, phi + a, phi - a + 2 * Math.PI);
+  }
   ctx.stroke();
 }
 export function clipUnit(ctx) {
@@ -64,19 +86,17 @@ export function drawFamily(vals, isImped, isFaint) {
   const minor = isImped ? COL.impedMinor : COL.admitMinor;
   gctx.save();
   
-  if (isFaint) {
-    gctx.globalAlpha = 0.15;
-  } else {
-    clipUnit(gctx);
-  }
-  
+  // faint outside the unit circle, full strength inside it
+  if (isFaint) gctx.globalAlpha = 0.15;
+  const part = isFaint ? 'out' : 'in';
+
   vals.forEach(function (v) {
     const isMaj = MAJOR.has(v);
     gctx.strokeStyle = isMaj ? major : minor;
     gctx.lineWidth = crispWidth(isMaj ? 1.1 : 0.7);
-    gCircle(gctx, sign * (v / (1 + v)), 0, 1 / (1 + v));
-    gCircle(gctx, sign * 1, sign * (1 / v), 1 / v);
-    gCircle(gctx, sign * 1, sign * (-1 / v), 1 / v);
+    gArc(gctx, sign * (v / (1 + v)), 0, 1 / (1 + v), part);
+    gArc(gctx, sign * 1, sign * (1 / v), 1 / v, part);
+    gArc(gctx, sign * 1, sign * (-1 / v), 1 / v, part);
   });
   gctx.restore();
 }
@@ -98,12 +118,12 @@ export function setQValue(index, newQ) {
 // constant-Q locus: circle centred at (0, ∓1/Q) with radius √(1+1/Q²), through Γ=±1
 export function drawQCircles() {
   const qs = parseQ();
-  gctx.save(); clipUnit(gctx);
+  gctx.save();
   gctx.strokeStyle = COL.q; gctx.lineWidth = crispWidth(1); gctx.setLineDash([4, 3]);
   qs.forEach(function (Q) {
     const rad = Math.sqrt(1 + 1 / (Q * Q));
-    gCircle(gctx, 0, -1 / Q, rad);   // upper (inductive)
-    gCircle(gctx, 0, 1 / Q, rad);    // lower (capacitive)
+    gArc(gctx, 0, -1 / Q, rad, 'in');   // upper (inductive)
+    gArc(gctx, 0, 1 / Q, rad, 'in');    // lower (capacitive)
   });
   gctx.restore();
   // label each Q at the apex of its upper arc
