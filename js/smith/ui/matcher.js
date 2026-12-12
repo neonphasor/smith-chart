@@ -121,7 +121,8 @@ export function renderMatcher() {
   const foot = document.createElement('p');
   foot.className = 'lm-head';
   foot.style.margin = '6px 0 0';
-  foot.textContent = 'Parts are listed from the load side. Hover to preview, click to add.';
+  foot.textContent = 'Parts are listed from the load side. ' +
+    (S.touchInput ? 'Tap one to add it (Undo takes it back).' : 'Hover to preview, click to add.');
   lmatchPanel.appendChild(foot);
 }
 

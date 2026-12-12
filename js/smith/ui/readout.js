@@ -4,7 +4,7 @@
 import { cInv, rhoToDb, rhoToVswr, zToG } from '../rf/complex.js';
 import { CONSTRAINT_NAME } from '../rf/components.js';
 import { cplx, deltaText, engFmt, fmt, fmtZc } from '../rf/format.js';
-import { armHint, chkAdmit, chkImped, chkReadout, readout, zcTip } from './dom.js';
+import { armHint, chkAdmit, chkImped, chkReadout, hoverCanvas, readout, zcTip } from './dom.js';
 import { parseQ } from './grid.js';
 import { compUsesZc, compValue, currentStubParams, getZ0 } from './params.js';
 import { S } from './state.js';
@@ -45,11 +45,30 @@ export function positionReadout() {
   if (!S.lastClient) return;
   const el = readout.box, w = el.offsetWidth || 200, h = el.offsetHeight || 150;
   let x = S.lastClient.x + 18, y = S.lastClient.y + 18;
+  if (S.touchInput) {
+    // A fingertip hides everything around it, so the readout sits in the
+    // chart's corner diagonally across from the finger.
+    const r = hoverCanvas.getBoundingClientRect();
+    const nav = document.querySelector('.nav');
+    const top = Math.max(r.top, (nav ? nav.getBoundingClientRect().bottom : 0)) + 4;
+    const left = S.lastClient.x > r.left + r.width / 2;
+    const up = S.lastClient.y > (top + r.bottom) / 2;
+    x = left ? r.left + 4 : r.right - 4 - w;
+    y = up ? top : r.bottom - 4 - h;
+    el.style.left = Math.max(4, x) + 'px';
+    el.style.top = Math.max(4, Math.min(y, window.innerHeight - 4 - h)) + 'px';
+    return;
+  }
   if (x + w > window.innerWidth - 8) x = S.lastClient.x - 18 - w;
   if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - 8 - h);
   el.style.left = x + 'px';
   el.style.top = y + 'px';
 }
+
+// The same instructions for a mouse and for a finger
+function zcHow() { return S.touchInput ? 'set it in the toolbar' : 'scroll to change'; }
+function placeHow() { return S.touchInput ? 'touch the chart and slide, lift to place' : 'click to place'; }
+function scrollNote() { return S.touchInput ? '' : 'scroll to change'; }
 
 export function updateArmHint(comp) {
   let head = '<b>' + comp.name + '</b>';
@@ -57,16 +76,22 @@ export function updateArmHint(comp) {
     const p = currentStubParams();
     const cv = compValue(comp, 0, { theta: S.preview ? S.preview.theta : 0, zc: p.zc, eeff: p.eeff });
     armHint.innerHTML = head + ' · Z<sub>c</sub>=' + fmtZc(p.zc) +
-      'Ω (scroll to change) · rotate toward the generator on the constant-|Γ| circle about Z<sub>c</sub>, click to place.<br>' +
+      'Ω (' + zcHow() + ') · rotate toward the generator on the constant-|Γ| circle about Z<sub>c</sub>, ' + placeHow() + '.<br>' +
       'line length &nbsp;→&nbsp; <b>' + cv.text + '</b>';
+    addCancel();
     return;
   }
   const dv = S.preview ? S.preview.dv : 0;
-  if (comp.stub) head += ' · Z<sub>c</sub>=' + fmtZc(currentStubParams().zc) + 'Ω (scroll to change)';
+  if (comp.stub) head += ' · Z<sub>c</sub>=' + fmtZc(currentStubParams().zc) + 'Ω (' + zcHow() + ')';
   const cv = compValue(comp, dv, comp.stub ? currentStubParams() : null);
   armHint.innerHTML = head + ' · move along the ' +
-    CONSTRAINT_NAME[comp.domain + '.' + comp.part] + ' circle, click to place.<br>' +
+    CONSTRAINT_NAME[comp.domain + '.' + comp.part] + ' circle, ' + placeHow() + '.<br>' +
     deltaText(comp, dv) + ' &nbsp;→&nbsp; <b>' + cv.text + '</b>';
+  addCancel();
+}
+// Phones have no Escape key: the placement banner carries its own way out
+function addCancel() {
+  if (S.touchInput) armHint.insertAdjacentHTML('beforeend', '<button type="button" class="arm-cancel" data-arm-cancel>Cancel</button>');
 }
 
 // ---------- Cursor tooltip ----------
@@ -74,14 +99,27 @@ export function showTip(clientX, clientY, html) {
   zcTip.innerHTML = html;
   zcTip.style.left = (clientX + 14) + 'px';
   zcTip.style.top = (clientY - 30) + 'px';   // above cursor (readout sits below)
+  if (S.touchInput) {
+    // clipped to the readout in its corner, away from the finger
+    zcTip.style.display = 'block';
+    const w = zcTip.offsetWidth || 160;
+    const box = readout.box.style.display === 'block' ? readout.box.getBoundingClientRect() : null;
+    const r = hoverCanvas.getBoundingClientRect();
+    let left, top;
+    if (box) { left = box.left; top = box.top < r.top + r.height / 2 ? box.bottom + 6 : box.top - 32; }
+    else { left = clientX - w / 2; top = clientY - 90; }
+    zcTip.style.left = Math.min(Math.max(8, left), window.innerWidth - 8 - w) + 'px';
+    zcTip.style.top = Math.max(8, top) + 'px';
+  }
   zcTip.style.display = 'block';
 }
 export function hideTip() { zcTip.style.display = 'none'; }
-export function zcTipHtml(zc) { return 'Z<sub>c</sub> = ' + fmtZc(zc) + ' Ω <small>· scroll to change</small>'; }
+export function zcTipHtml(zc) { return 'Z<sub>c</sub> = ' + fmtZc(zc) + ' Ω' + (scrollNote() ? ' <small>· ' + scrollNote() + '</small>' : ''); }
 export function qTipHtml(i, showHint) {
   const qs = parseQ();
   if (qs[i] == null) return null;
-  return 'Q = ' + qs[i] + ' <small>· ' + (showHint ? 'drag to resize · ' : '') + 'scroll to change</small>';
+  const how = [showHint ? 'drag to resize' : '', scrollNote()].filter(Boolean).join(' · ');
+  return 'Q = ' + qs[i] + (how ? ' <small>· ' + how + '</small>' : '');
 }
 export function targetTipHtml(i, showHint) {
   const m = S.markedByPort[S.activePort][i];

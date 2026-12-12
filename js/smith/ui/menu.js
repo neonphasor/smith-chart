@@ -18,6 +18,10 @@ export function showMenuSection(section) {
 
 export function showMenuAt(clientX, clientY) {
   contextMenu.style.display = 'block';
+  // On a phone the menu is a sheet along the edge of the screen (see the CSS),
+  // so it never lands under the finger or on top of the part being edited.
+  contextMenu.classList.toggle('sheet', !!S.touchInput);
+  if (S.touchInput) { contextMenu.style.left = contextMenu.style.top = ''; return; }
   contextMenu.style.left = clientX + 'px';
   contextMenu.style.top = clientY + 'px';
   // Keep it fully within the viewport (it also scrolls internally via

@@ -14,13 +14,15 @@ import { commit, designHash, redo, writeUrl, restoreFromUrl, restoreSnapshot, sh
 import { bindMatcher } from './matcher.js';
 import { closeContextMenu, menuOpen, showMenuAt, showMenuSection } from './menu.js';
 import { bindPartEditor, deleteEditedPart, openPartEditor } from './parteditor.js';
-import { S, V } from './state.js';
+import { S, V, tolPx } from './state.js';
+import { bindTouch } from './touch.js';
 import { cToG, resetView, resize } from './view.js';
 
 export function bindEvents() {
   // ---------- Events ----------
   bindPartEditor();
   bindMatcher();
+  bindTouch();
 
   document.addEventListener('click', function(e) {
     if (!contextMenu.contains(e.target)) {
@@ -45,7 +47,7 @@ export function bindEvents() {
 
     // Right-clicking a target circle swaps the whole menu for that circle's
     // editor. Highlight it too, so it's obvious which one is being edited.
-    S.ctxTargetIndex = targetAt(S.lastMouse, 8);
+    S.ctxTargetIndex = targetAt(S.lastMouse, tolPx(8));
     const onTarget = S.ctxTargetIndex >= 0;
     if (onTarget) S.tgtHotIndex = S.tgtHoverIndex = S.ctxTargetIndex;
 
@@ -108,7 +110,7 @@ export function bindEvents() {
       return;
     }
 
-    if (!S.dragging && !S.armedId) { handleTargetDwell(S.lastMouse); handleQDwell(S.lastMouse); setTraceHot(traceAt(S.lastMouse, 6)); }
+    if (!S.dragging && !S.armedId) { handleTargetDwell(S.lastMouse); handleQDwell(S.lastMouse); setTraceHot(traceAt(S.lastMouse, tolPx(6))); }
     else setTraceHot(-1);
 
     scheduleRender();
@@ -133,7 +135,7 @@ export function bindEvents() {
     if (S.armedId) return;                          // arming uses click-to-place
     const rect = hoverCanvas.getBoundingClientRect();
     const m = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    const hit = hitNode(m, 10);
+    const hit = hitNode(m, tolPx(10));
     if (hit) {
       e.preventDefault();
       clearQHot();
@@ -145,13 +147,13 @@ export function bindEvents() {
       S.lastMouse = m; S.lastClient = { x: e.clientX, y: e.clientY };
       renderOverlay(m);
       refreshTip(e.clientX, e.clientY);
-    } else if (targetAt(m, 8) >= 0) {
+    } else if (targetAt(m, tolPx(8)) >= 0) {
       // Pressing on a target circle always grabs it. The dwell only decides
       // when the highlight appears — gating the grab on it too made the drag
       // fall through to a pan whenever the dwell had lapsed.
       e.preventDefault();
       clearQHot();
-      S.tgtHotIndex = S.tgtHoverIndex = targetAt(m, 8);
+      S.tgtHotIndex = S.tgtHoverIndex = targetAt(m, tolPx(8));
       S.dragging = { target: S.tgtHotIndex };
       S.lastMouse = m; S.lastClient = { x: e.clientX, y: e.clientY };
       renderOverlay(m);
@@ -186,7 +188,7 @@ export function bindEvents() {
       if (still && d.before && takeSnapshot().key !== d.before.key) restoreSnapshot(d.before);
       if (still) {
         if (d.index != null) pendingEdit = d.index;
-        else if (d.pan) { const t = traceAt(d.downAt, 6); if (t >= 0) pendingEdit = t; }
+        else if (d.pan) { const t = traceAt(d.downAt, tolPx(6)); if (t >= 0) pendingEdit = t; }
       }
       refreshAll();
       commit();
@@ -366,6 +368,9 @@ export function bindEvents() {
     if (restoreFromUrl()) commit();
   });
   btnCancel.addEventListener('click', function () { setArmed(null); closeContextMenu(); });
+  armHint.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-arm-cancel]')) setArmed(null);
+  });
 
   btnMarkTarget.addEventListener('click', function () {
     if (S.ctxMenuTarget) { markedCircles().push(S.ctxMenuTarget); S.ctxMenuTarget = null; renderOverlay(S.lastMouse); }

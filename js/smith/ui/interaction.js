@@ -9,7 +9,7 @@ import { renderCircuitInfo, renderSchematic, setSchematicHot } from './schematic
 import { commit, updateHistoryButtons } from './design.js';
 import { dismissHint } from './hint.js';
 import { renderMatcher } from './matcher.js';
-import { S, V } from './state.js';
+import { S, V, tolPx } from './state.js';
 import { cToG } from './view.js';
 
 export function refreshAll() {
@@ -68,7 +68,7 @@ export function qUnderCursor(mouse) {
   const g = cToG(mouse.x, mouse.y);
   if (Math.hypot(g[0], g[1]) > 1) return -1;
   const qs = parseQ();
-  let best = -1, bestD = 8 / V.R;                 // tolerance in Γ units (~8 px)
+  let best = -1, bestD = tolPx(8) / V.R;                 // tolerance in Γ units (~8 px)
   qs.forEach(function (Q, i) {
     const rad = Math.sqrt(1 + 1 / (Q * Q));
     [-1 / Q, 1 / Q].forEach(function (cyv) {
@@ -103,12 +103,12 @@ export function handleQDwell(mouse) {
 // ---------- Matching-target circles: hover dwell, drag, value edit ----------
 // A target is a constant-|Γ| circle centred on the origin, so hit-testing is
 // just "is the cursor's radius close to the circle's radius".
-export function targetAt(mouse, tolPx) {
+export function targetAt(mouse, tol) {
   const marks = S.markedByPort[S.activePort];
   if (!marks || !marks.length) return -1;
   const g = cToG(mouse.x, mouse.y);
   const rho = Math.hypot(g[0], g[1]);
-  let best = -1, bestD = (tolPx || 8) / V.R;        // tolerance in Γ units
+  let best = -1, bestD = (tol || 8) / V.R;        // tolerance in Γ units
   marks.forEach(function (m, i) {
     const d = Math.abs(rho - m.rho);
     if (d < bestD) { bestD = d; best = i; }
@@ -120,7 +120,7 @@ export function clearTargetHot() {
   S.tgtHoverIndex = -1; S.tgtHotIndex = -1;
 }
 export function handleTargetDwell(mouse) {
-  const idx = targetAt(mouse, 8);
+  const idx = targetAt(mouse, tolPx(8));
   if (idx === S.tgtHoverIndex) return;              // still on the same circle → keep counting
   S.tgtHoverIndex = idx;
   if (S.tgtHotTimer) { clearTimeout(S.tgtHotTimer); S.tgtHotTimer = null; }
