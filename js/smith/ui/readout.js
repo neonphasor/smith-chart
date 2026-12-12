@@ -49,7 +49,7 @@ export function positionReadout() {
     // A fingertip hides everything around it, so the readout sits in the
     // chart's corner diagonally across from the finger.
     const r = hoverCanvas.getBoundingClientRect();
-    const nav = document.querySelector('.nav');
+    const nav = document.querySelector('.toolbar');
     const top = Math.max(r.top, (nav ? nav.getBoundingClientRect().bottom : 0)) + 4;
     const left = S.lastClient.x > r.left + r.width / 2;
     const up = S.lastClient.y > (top + r.bottom) / 2;
@@ -66,7 +66,7 @@ export function positionReadout() {
 }
 
 // The same instructions for a mouse and for a finger
-function zcHow() { return S.touchInput ? 'set it in the toolbar' : 'scroll to change'; }
+function zcHow() { return S.touchInput ? 'set it under Parts' : 'scroll to change'; }
 function placeHow() { return S.touchInput ? 'touch the chart and slide, lift to place' : 'click to place'; }
 function scrollNote() { return S.touchInput ? '' : 'scroll to change'; }
 
