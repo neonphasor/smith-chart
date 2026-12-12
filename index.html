@@ -8,43 +8,107 @@
   <meta name="description" content="Interactive Smith chart with a circuit builder: enter a load, add series/shunt L/C/R components, and place them by moving along constant-R/G/X/B circles.">
   <link rel="stylesheet" href="css/style.css">
   <style>
+    /* ---- Page header: title and back link on one compact row ---- */
+    .smith-page { max-width: var(--max-width-wide); }
+    .smith-header {
+      display: flex; align-items: baseline; justify-content: space-between;
+      flex-wrap: wrap; gap: var(--space-xs) var(--space-lg);
+      margin-bottom: var(--space-xl);
+    }
+    .smith-title { font-size: var(--text-3xl); font-weight: 700; letter-spacing: -0.02em; margin: 0; }
+
     .smith-workspace {
       display: flex;
       flex-direction: column;
       gap: var(--space-xl);
     }
 
-    /* ---- Chart + build controls (on top) ---- */
-    .smith-top {
-      display: grid;
-      grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.6fr);
-      gap: var(--space-xl);
-      align-items: stretch;
-    }
-    /* Build column fills the chart's height so the two panels bottom out level */
-    .build-col { display: flex; flex-direction: column; min-height: 0; position: relative; }
-    /* the chart sets the row height; the build panel fits it and scrolls */
-    .build-col > .panel { position: absolute; inset: 0; overflow-y: auto; }
+    /* ---- Chart + build column (narrow windows: stacked, page scrolls) ---- */
+    .smith-top { display: flex; flex-direction: column; gap: var(--space-xl); }
+    .build-col { display: flex; flex-direction: column; gap: var(--space-lg); min-height: 0; }
+    .smith-circuit { display: flex; flex-direction: column; gap: var(--space-lg); }
+    .smith-circuit > .panel + .panel { margin-top: 0; }
 
-    /* ---- Circuit view (full-width, below the chart) ---- */
+    /* ---- Circuit view ---- */
     .circuit-view {
       display: flex;
-      gap: var(--space-xl);
-      align-items: flex-start;
+      flex-direction: column;
+      gap: var(--space-md);
     }
-    .circuit-view .schematic-wrap {
-      flex: 1 1 auto;
-      min-width: 0;
-      margin-top: 0;
-    }
-    .circuit-info { flex: 0 0 240px; }
+    .circuit-view .schematic-wrap { min-width: 0; margin-top: 0; }
     .circuit-info .comp-list { margin-top: 0; }
+    .circuit-view .zin-summary { margin-top: 0; }
 
-    @media (max-width: 860px) {
-      .smith-top { grid-template-columns: 1fr; }
-      .build-col > .panel { position: static; }
-      .circuit-view { flex-direction: column; }
-      .circuit-info { flex-basis: auto; width: 100%; }
+    /* ---- Fit the whole tool inside the window (desktop-sized windows) ----
+       The page is exactly one window tall: nav, a compact header, then one
+       row holding the chart and the build column. The chart is the largest
+       square that fits that row next to a build column at least --panel-min
+       wide; the build column takes the rest of the width (up to --panel-max)
+       and matches the chart's height. Inside it the build panel scrolls on
+       its own, and the Circuit and S11 panels sit underneath it, so opening
+       them never shrinks the chart. If the window is too short for a
+       320 px row, the row stops shrinking and the page scrolls instead. */
+    @media (min-width: 861px) {
+      .page-content {
+        height: 100vh; height: 100dvh; min-height: 0;
+        padding-top: calc(var(--nav-height) + var(--space-md));
+        padding-bottom: var(--space-md);
+        display: flex; flex-direction: column;
+      }
+      /* the site footer (one copyright line) would be the only thing below the fold */
+      .footer { display: none; }
+      .nav__inner { max-width: 1640px; }
+      .smith-page {
+        max-width: 1640px; flex: 1 1 auto; min-height: 0;
+        display: flex; flex-direction: column;
+      }
+      .smith-header { margin-bottom: var(--space-md); }
+      .smith-title { font-size: var(--text-xl); }
+      .smith-workspace { flex: 1 1 auto; min-height: 0; }
+
+      .smith-top {
+        --panel-min: 300px;
+        --panel-max: 720px;
+        --gap: var(--space-lg);
+        --chart: min(100cqh, 100cqw - var(--panel-min) - var(--gap));
+        flex: 1 1 auto; min-height: 320px;
+        container-type: size;
+        flex-direction: row; justify-content: center; align-items: flex-start;
+        gap: var(--gap);
+      }
+      .smith-top > .chart-card {
+        flex: none; width: var(--chart); height: var(--chart);
+        padding: var(--space-sm);
+      }
+      .build-col {
+        flex: 0 1 var(--panel-max); min-width: var(--panel-min);
+        height: var(--chart);
+        gap: var(--space-md);
+        container-type: inline-size;
+      }
+      .build-col > .panel {
+        flex: 1 1 auto; min-height: 120px;
+        overflow-y: auto; overscroll-behavior: contain;
+        padding: var(--space-md) var(--space-lg);
+      }
+
+      .smith-circuit { flex: none; gap: var(--space-md); --s11-h: clamp(110px, 22cqh, 250px); }
+      .smith-circuit > .panel {
+        padding: var(--space-sm) var(--space-lg);
+        max-height: 30cqh; overflow: auto; overscroll-behavior: contain;
+      }
+      .smith-circuit > .panel[open] { padding-bottom: var(--space-md); }
+      .smith-circuit > .panel > summary.panel__title { margin-bottom: 0; }
+      .smith-circuit > .panel[open] > summary.panel__title { margin-bottom: var(--space-sm); }
+    }
+
+    /* A wide build panel shows its two halves side by side instead of scrolling */
+    @container (min-width: 600px) {
+      .build-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
+      .build-cols .parts-toolbar { margin-bottom: 0; }
+      .circuit-view { flex-direction: row; align-items: flex-start; gap: var(--space-lg); }
+      .circuit-view .schematic-wrap { flex: 1 1 auto; }
+      .circuit-info { flex: 0 0 240px; }
     }
 
     /* ---- Chart (always white, both themes) ---- */
@@ -235,6 +299,7 @@
       cursor: pointer;
       transition: all var(--transition-fast);
     }
+    .btn-secondary { white-space: nowrap; }
     .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
     .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
 
@@ -392,7 +457,7 @@
     #opt-resolution { width: 100%; accent-color: var(--accent); cursor: pointer; }
     #resolution-label { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); font-weight: 600; }
 
-    .back-link { display: inline-block; margin-top: var(--space-xl); color: var(--accent); text-decoration: none; font-weight: 500; }
+    .back-link { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 500; white-space: nowrap; }
     .back-link:hover { text-decoration: underline; }
   </style>
 </head>
@@ -403,12 +468,11 @@
 
   <!-- ====== Main content ====== -->
   <main class="page-content">
-    <div class="container" style="max-width: var(--max-width-wide);">
+    <div class="container smith-page">
 
-      <div class="page-header fade-in" style="margin-bottom: var(--space-xl);">
-        <h1 class="page-header__title"
-          style="font-size: var(--text-3xl); font-weight: 700; margin-bottom: var(--space-sm); letter-spacing: -0.02em;">
-          Interactive Smith Chart Tool</h1>
+      <div class="page-header smith-header fade-in">
+        <h1 class="page-header__title smith-title">Interactive Smith Chart Tool</h1>
+        <a href="https://neonphasor.github.io/blog/apps.html" class="back-link">&larr; Back to Apps</a>
       </div>
 
       <div class="smith-workspace">
@@ -428,6 +492,8 @@
           <div class="build-col">
             <div class="panel">
               <p class="panel__title">Build network</p>
+              <div class="build-cols">
+              <div class="build-main">
 
               <!-- Parts toolbar: the same parts as the right-click menu, always visible -->
               <div class="parts-toolbar" id="parts-toolbar" role="toolbar" aria-label="Add a part">
@@ -497,6 +563,8 @@
                 </div>
               </div>
               <div class="arm-hint" id="arm-hint"></div>
+              </div>
+              <div class="build-side">
 
 
               <div class="field-grid">
@@ -585,33 +653,33 @@
                   </div>
                 </div>
               </details>
+              </div>
+              </div>
+            </div>
+
+            <!-- ===== Circuit view and S11 plot (under the build panel) ===== -->
+            <div class="smith-circuit">
+              <details class="panel">
+                <summary class="panel__title">Circuit<span id="circuit-port-label"></span></summary>
+                <div class="circuit-view">
+                  <div class="schematic-wrap" id="schematic"></div>
+                  <div class="circuit-info">
+                    <div class="zin-summary" id="zin-summary"></div>
+                  </div>
+                </div>
+              </details>
+
+              <details class="panel" id="s11-panel">
+                <summary class="panel__title">S11 Plot (Cartesian)</summary>
+                <div style="width: 100%; overflow-x: auto;">
+                  <canvas id="s11-canvas" style="display: block; width: 100%; height: var(--s11-h, 250px); touch-action: none;"></canvas>
+                </div>
+              </details>
             </div>
           </div>
         </div>
 
-        <!-- ===== Circuit view (below the chart) ===== -->
-        <div class="smith-circuit fade-in fade-in-delay-2">
-          <details class="panel">
-            <summary class="panel__title">Circuit<span id="circuit-port-label"></span></summary>
-            <div class="circuit-view">
-              <div class="schematic-wrap" id="schematic"></div>
-              <div class="circuit-info">
-                <div class="zin-summary" id="zin-summary"></div>
-              </div>
-            </div>
-          </details>
-
-          <details class="panel" id="s11-panel">
-            <summary class="panel__title">S11 Plot (Cartesian)</summary>
-            <div style="width: 100%; overflow-x: auto;">
-              <canvas id="s11-canvas" style="display: block; width: 100%; height: 250px; touch-action: none;"></canvas>
-            </div>
-          </details>
-        </div>
-
       </div>
-
-      <a href="https://neonphasor.github.io/blog/apps.html" class="back-link">&larr; Back to Apps</a>
 
     </div>
   </main>
