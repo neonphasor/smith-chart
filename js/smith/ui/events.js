@@ -553,4 +553,26 @@ export function bindEvents() {
       if (s11Panel.open) drawS11Plot();
     });
   }
+
+  // The chart and the S11 plot are sized by the layout, not just the window:
+  // opening the Circuit or S11 panel shrinks the chart so the page still fits.
+  // Redraw whenever either one's box changes size, once per frame at most.
+  if (typeof ResizeObserver === 'function') {
+    let lastChart = wrap.clientWidth, lastS11 = s11Canvas ? s11Canvas.clientWidth + 'x' + s11Canvas.clientHeight : '';
+    let queued = false;
+    const ro = new ResizeObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () {
+        queued = false;
+        if (wrap.clientWidth !== lastChart) { lastChart = wrap.clientWidth; resize(); }
+        if (s11Canvas) {
+          const s = s11Canvas.clientWidth + 'x' + s11Canvas.clientHeight;
+          if (s !== lastS11) { lastS11 = s; drawS11Plot(); }
+        }
+      });
+    });
+    ro.observe(wrap);
+    if (s11Canvas) ro.observe(s11Canvas);
+  }
 }
