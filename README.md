@@ -6,7 +6,10 @@ impedance/admittance, reflection coefficient, and VSWR at that point.
 
 ## Features
 
-- White chart background (both light and dark site themes).
+- Standalone full-window layout: command bar, part palette and display settings
+  on the left, the chart in the middle, design properties, Circuit and |S11| on the
+  right. Light and dark themes (toggle in the command bar; follows the OS until set).
+- White chart background in both themes.
 - Toggle the impedance (r, x) and admittance (g, b) grids independently.
 - Adjustable grid resolution (Coarse → Dense).
 - Live hover readout with crosshair, Γ vector, and constant-VSWR circle.
@@ -25,7 +28,7 @@ npm run serve          # zero-dependency server on http://localhost:8080
 ## Project Layout
 
 ```
-index.html              page markup and page-specific styles
+index.html              page markup
 js/smith/main.js        entry point (loaded as <script type="module">)
 js/smith/rf/            pure RF math, no DOM: unit-tested under Node
   complex.js            complex numbers, Γ ↔ z, |Γ| / VSWR / return loss
@@ -47,7 +50,8 @@ js/smith/ui/            everything that touches the page
   interaction.js        arming/placing parts, dwell-to-grab circles
   sparams.js            Touchstone load and port selection
   events.js             all event listeners
-js/main.js, js/nav.js   shared blog scripts (theme toggle, nav)
+css/app.css             all page styles (layout, desktop / phone breakpoints)
+js/theme.js             light/dark theme, applied before first paint
 ```
 
 ## Tests

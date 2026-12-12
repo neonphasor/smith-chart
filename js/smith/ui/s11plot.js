@@ -16,7 +16,7 @@ export function drawS11Plot() {
   
   const w = rect.width;
   const h = rect.height;
-  const pad = { top: 20, right: 20, bottom: 30, left: 50 };
+  const pad = { top: 14, right: 28, bottom: 24, left: 48 };
   const wPlot = w - pad.left - pad.right;
   const hPlot = h - pad.top - pad.bottom;
   
@@ -24,7 +24,7 @@ export function drawS11Plot() {
   
   if (!S.sParamTracePts || S.sParamTracePts.length === 0) {
     s11Ctx.fillStyle = COL.textSecondary || '#666';
-    s11Ctx.font = '14px "Inter", sans-serif';
+    s11Ctx.font = '12px system-ui, sans-serif';
     s11Ctx.textAlign = 'center';
     s11Ctx.textBaseline = 'middle';
     s11Ctx.fillText('No S-parameter trace data', w / 2, h / 2);
@@ -78,8 +78,9 @@ export function drawS11Plot() {
     
     const f_GHz = f / 1e9;
     let fLabel;
-    if (f_GHz >= 1) fLabel = f_GHz.toFixed(2) + ' G';
-    else fLabel = (f_GHz * 1000).toFixed(0) + ' M';
+    if (f === 0) fLabel = '0';
+    else if (f_GHz >= 1) fLabel = Number(f_GHz.toFixed(2)) + 'G';
+    else fLabel = Number((f_GHz * 1000).toFixed(1)) + 'M';
     
     s11Ctx.fillText(fLabel, px, h - pad.bottom + 5);
   }

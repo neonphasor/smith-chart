@@ -3,801 +3,213 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Interactive Smith Chart Tool — Random Thoughts of a Random Guy</title>
-  <meta name="description" content="Interactive Smith chart with a circuit builder: enter a load, add series/shunt L/C/R components, and place them by moving along constant-R/G/X/B circles.">
-  <link rel="stylesheet" href="css/style.css">
-  <style>
-    /* ---- Page header: title and back link on one compact row ---- */
-    .smith-page { max-width: var(--max-width-wide); }
-    .smith-header {
-      display: flex; align-items: baseline; justify-content: space-between;
-      flex-wrap: wrap; gap: var(--space-xs) var(--space-lg);
-      margin-bottom: var(--space-xl);
-    }
-    .smith-title { font-size: var(--text-3xl); font-weight: 700; letter-spacing: -0.02em; margin: 0; }
-
-    .smith-workspace {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-xl);
-    }
-
-    /* ---- Chart + build column (narrow windows: stacked, page scrolls) ---- */
-    .smith-top { display: flex; flex-direction: column; gap: var(--space-xl); }
-    .build-col { display: flex; flex-direction: column; gap: var(--space-lg); min-height: 0; }
-    .smith-circuit { display: flex; flex-direction: column; gap: var(--space-lg); }
-    .smith-circuit > .panel + .panel { margin-top: 0; }
-
-    /* ---- Circuit view ---- */
-    .circuit-view {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-md);
-    }
-    .circuit-view .schematic-wrap { min-width: 0; margin-top: 0; }
-    .circuit-info .comp-list { margin-top: 0; }
-    .circuit-view .zin-summary { margin-top: 0; }
-
-    /* ---- Fit the whole tool inside the window (desktop-sized windows) ----
-       The page is exactly one window tall: nav, a compact header, then one
-       row holding the chart and the build column. The chart is the largest
-       square that fits that row next to a build column at least --panel-min
-       wide; the build column takes the rest of the width (up to --panel-max)
-       and matches the chart's height. Inside it the build panel scrolls on
-       its own, and the Circuit and S11 panels sit underneath it, so opening
-       them never shrinks the chart. If the window is too short for a
-       320 px row, the row stops shrinking and the page scrolls instead. */
-    /* Also used by a phone held sideways (see "Phone, landscape" below). */
-    @media (min-width: 861px), (orientation: landscape) and (max-height: 540px) and (min-width: 560px) and (pointer: coarse) {
-      .page-content {
-        height: 100vh; height: 100dvh; min-height: 0;
-        padding-top: calc(var(--nav-height) + var(--space-md));
-        padding-bottom: var(--space-md);
-        display: flex; flex-direction: column;
-      }
-      /* the site footer (one copyright line) would be the only thing below the fold */
-      .footer { display: none; }
-      .nav__inner { max-width: 1640px; }
-      .smith-page {
-        max-width: 1640px; flex: 1 1 auto; min-height: 0;
-        display: flex; flex-direction: column;
-      }
-      .smith-header { margin-bottom: var(--space-md); }
-      .smith-title { font-size: var(--text-xl); }
-      .smith-workspace { flex: 1 1 auto; min-height: 0; }
-
-      .smith-top {
-        --panel-min: 300px;
-        --panel-max: 720px;
-        --gap: var(--space-lg);
-        --chart: min(100cqh, 100cqw - var(--panel-min) - var(--gap));
-        flex: 1 1 auto; min-height: 320px;
-        container-type: size;
-        flex-direction: row; justify-content: center; align-items: flex-start;
-        gap: var(--gap);
-      }
-      .smith-top > .chart-card {
-        flex: none; width: var(--chart); height: var(--chart);
-        padding: var(--space-sm);
-      }
-      .build-col {
-        flex: 0 1 var(--panel-max); min-width: var(--panel-min);
-        height: var(--chart);
-        gap: var(--space-md);
-        container-type: inline-size;
-      }
-      .build-col > .panel {
-        flex: 1 1 auto; min-height: 120px;
-        overflow-y: auto; overscroll-behavior: contain;
-        padding: var(--space-md) var(--space-lg);
-      }
-
-      .smith-circuit { flex: none; gap: var(--space-md); --s11-h: clamp(110px, 22cqh, 250px); }
-      .smith-circuit > .panel {
-        padding: var(--space-sm) var(--space-lg);
-        max-height: 30cqh; overflow: auto; overscroll-behavior: contain;
-      }
-      .smith-circuit > .panel[open] { padding-bottom: var(--space-md); }
-      .smith-circuit > .panel > summary.panel__title { margin-bottom: 0; }
-      .smith-circuit > .panel[open] > summary.panel__title { margin-bottom: var(--space-sm); }
-    }
-
-    /* A wide build panel shows its two halves side by side instead of scrolling */
-    @container (min-width: 600px) {
-      .build-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-lg); align-items: start; }
-      .build-cols .parts-toolbar { margin-bottom: 0; }
-      .circuit-view { flex-direction: row; align-items: flex-start; gap: var(--space-lg); }
-      .circuit-view .schematic-wrap { flex: 1 1 auto; }
-      .circuit-info { flex: 0 0 240px; }
-    }
-
-    /* ---- Chart (always white, both themes) ---- */
-    .chart-card {
-      background: #ffffff;
-      border: 1px solid #e2e2e2;
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow-md);
-      padding: var(--space-md);
-      /* centre the square chart when the build panel makes the row taller */
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-    #chart-wrap {
-      position: relative;
-      width: 100%;
-      margin: 0 auto;
-      aspect-ratio: 1 / 1;
-    }
-    #chart-wrap canvas { position: absolute; inset: 0; display: block; }
-    #hover-canvas { cursor: crosshair; }
-    #hover-canvas.armed { cursor: pointer; }
-
-    /* ---- Panels ---- */
-    .panel {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-lg);
-      padding: var(--space-lg);
-      box-shadow: var(--shadow-sm);
-    }
-    .panel + .panel { margin-top: var(--space-lg); }
-    .panel__title {
-      font-size: var(--text-xs);
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-secondary);
-      margin-bottom: var(--space-md);
-    }
-    details.panel > summary.panel__title {
-      cursor: pointer; list-style: none; user-select: none;
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 0; /* Remove margin when collapsed */
-    }
-    details.panel[open] > summary.panel__title {
-      margin-bottom: var(--space-md);
-    }
-    details.panel > summary.panel__title::-webkit-details-marker { display: none; }
-    details.panel > summary.panel__title::after { content: '▾'; font-size: 1.4em; line-height: 1; transition: transform var(--transition-fast); }
-    details.panel[open] > summary.panel__title::after { transform: rotate(180deg); }
-    details.panel > summary.panel__title:hover { color: var(--accent); }
-
-    /* ---- Load / freq / z0 inputs ---- */
-    .field-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: var(--space-md);
-      margin-bottom: var(--space-lg);
-    }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field label {
-      font-size: var(--text-xs);
-      color: var(--text-secondary);
-      font-weight: 600;
-    }
-    .field .input-row { display: flex; align-items: center; gap: 6px; }
-    .field input, .field select {
-      width: 100%;
-      padding: 6px 8px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: var(--bg);
-      color: var(--text-primary);
-      font-family: var(--font-mono);
-      font-size: var(--text-sm);
-    }
-    .field input:disabled, .field select:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-      background: #f4f4f4;
-      color: var(--text-secondary);
-    }
-    .sparam-warning {
-      display: none;
-      margin: 4px 0 0;
-      padding: 6px 8px;
-      border-radius: var(--radius-sm);
-      background: #fff4e5;
-      color: #8a4b00;
-      font-size: var(--text-xs);
-      line-height: 1.4;
-    }
-    .sparam-warning.show { display: block; }
-    .field .unit { color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--text-sm); }
-
-    /* ---- Component buttons ---- */
-    .comp-group { margin-bottom: var(--space-md); }
-    .comp-group__label {
-      font-size: var(--text-xs);
-      font-weight: 600;
-      color: var(--text-secondary);
-      margin-bottom: 6px;
-    }
-    .comp-btns { display: flex; gap: var(--space-sm); }
-    .comp-btn {
-      flex: 1;
-      padding: 8px 4px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: var(--bg);
-      color: var(--text-primary);
-      font-size: var(--text-sm);
-      font-weight: 600;
-      cursor: pointer;
-      transition: all var(--transition-fast);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 2px;
-      line-height: 1.1;
-    }
-    .comp-btn small { font-weight: 500; color: var(--text-tertiary); font-size: 0.7em; }
-    .comp-btn:hover { border-color: var(--accent); }
-    .comp-btn.active {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
-    }
-    .comp-btn.active small { color: rgba(255,255,255,0.8); }
-
-    /* ---- Parts toolbar ---- */
-    .parts-toolbar {
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 10px;
-      margin-bottom: var(--space-md);
-    }
-    .parts-toolbar__title {
-      font-size: var(--text-xs); font-weight: 700; text-transform: uppercase;
-      letter-spacing: 0.05em; color: var(--text-secondary); margin: 0 0 8px;
-    }
-    .tb-row { display: flex; align-items: center; gap: var(--space-sm); margin-bottom: 6px; }
-    .tb-label { flex: 0 0 74px; font-size: var(--text-xs); font-weight: 600; color: var(--text-secondary); }
-    .tb-row .comp-btns { flex: 1; flex-wrap: wrap; gap: 4px; }
-    .tb-row .comp-btn { padding: 5px 4px; min-width: 0; }
-    .tb-params { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); margin: 8px 0 0; }
-    .parts-toolbar .row-actions { margin-top: 8px; }
-    .parts-toolbar .row-actions .btn-secondary { white-space: nowrap; padding-left: 4px; padding-right: 4px; }
-    .first-run-hint {
-      display: none; gap: 8px; align-items: flex-start;
-      background: var(--accent-light); color: var(--text-primary);
-      border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px;
-      font-size: var(--text-xs); line-height: 1.45;
-    }
-    .first-run-hint.show { display: flex; }
-    .first-run-hint p { margin: 0; flex: 1; }
-    .first-run-hint__close {
-      flex: none; border: 1px solid var(--accent); background: transparent; color: var(--accent);
-      border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 600; padding: 2px 8px; cursor: pointer;
-    }
-    .first-run-hint__close:hover { background: var(--accent); color: #fff; }
-
-    .arm-hint {
-      font-size: var(--text-xs);
-      color: var(--accent);
-      background: var(--accent-light);
-      border-radius: var(--radius-sm);
-      padding: 8px 10px;
-      margin: var(--space-md) 0;
-      display: none;
-      line-height: 1.4;
-    }
-    .arm-hint.show { display: block; }
-    .arm-hint b { font-family: var(--font-mono); }
-
-    .row-actions { display: flex; gap: var(--space-sm); margin-top: var(--space-md); }
-    .btn-secondary {
-      flex: 1;
-      padding: 7px 10px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: var(--bg);
-      color: var(--text-secondary);
-      font-size: var(--text-sm);
-      font-weight: 600;
-      cursor: pointer;
-      transition: all var(--transition-fast);
-    }
-    .btn-secondary { white-space: nowrap; }
-    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
-    .btn-secondary:disabled { opacity: 0.4; cursor: not-allowed; }
-
-    /* ---- Schematic ---- */
-    .schematic-wrap {
-      margin-top: var(--space-md);
-      overflow-x: auto;
-      border: 1px solid var(--border-light);
-      border-radius: var(--radius-sm);
-      background: var(--bg);
-      padding: var(--space-sm);
-    }
-    .schematic-wrap svg { display: block; }
-    .sch-wire   { stroke: var(--text-secondary); stroke-width: 1.6; fill: none; }
-    .sch-comp   { stroke: var(--text-primary); stroke-width: 1.8; fill: none; }
-    .sch-comp--last { stroke: var(--accent); }
-    .sch-load   { stroke: var(--node-rf, #E8A87C); stroke-width: 1.8; fill: none; }
-    .sch-label  { fill: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; }
-    .sch-label--val { fill: var(--text-primary); font-weight: 600; }
-    .sch-hilite { opacity: 0; transition: opacity 120ms; }
-    .sch-item--hot .sch-hilite { opacity: 0.16; }
-    .sch-load-lbl { fill: var(--node-rf, #E8A87C); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
-
-    /* ---- Component list ---- */
-    .comp-list { margin-top: var(--space-md); font-family: var(--font-mono); font-size: var(--text-sm); }
-    .comp-list__item {
-      display: flex; justify-content: space-between; gap: var(--space-md);
-      padding: 4px 0; border-bottom: 1px solid var(--border-light);
-    }
-    .comp-list__item:last-child { border-bottom: none; }
-    .comp-list__item .lbl { color: var(--text-secondary); }
-    .comp-list__item .val { color: var(--text-primary); font-weight: 600; }
-
-    .zin-summary {
-      margin-top: var(--space-md);
-      padding-top: var(--space-md);
-      border-top: 1px solid var(--border);
-      font-family: var(--font-mono);
-      font-size: var(--text-sm);
-    }
-    .zin-summary .big { font-size: var(--text-base); font-weight: 700; color: var(--accent); }
-
-    /* ---- Hover readout (follows cursor) ---- */
-    .hover-readout {
-      position: fixed;
-      z-index: 50;
-      display: none;
-      pointer-events: none;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      box-shadow: var(--shadow-lg);
-      padding: 10px 12px;
-      min-width: 190px;
-    }
-    .readout__grid {
-      display: grid; grid-template-columns: auto 1fr; gap: 5px var(--space-md);
-      font-family: var(--font-mono); font-size: var(--text-sm);
-    }
-    .readout__grid dt { color: var(--text-secondary); white-space: nowrap; }
-    .readout__grid dd { color: var(--text-primary); margin: 0; font-weight: 600; white-space: nowrap; }
-    .readout__grid dd.sub { color: var(--text-secondary); font-weight: 500; font-size: var(--text-xs); }
-
-    /* ---- Context Menu ---- */
-    .context-menu {
-      position: fixed;
-      z-index: 100;
-      display: none;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      box-shadow: var(--shadow-lg);
-      padding: 12px;
-      min-width: 200px;
-      max-height: calc(100vh - 20px);
-      overflow-y: auto;
-    }
-    .context-menu .cm-group { margin-bottom: 12px; }
-    .context-menu .cm-group:last-child { margin-bottom: 0; }
-    .context-menu .cm-title {
-      font-size: var(--text-xs);
-      font-weight: 700;
-      color: var(--text-secondary);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 6px;
-    }
-
-
-    /* ---- Part editor (context menu) ---- */
-    #cm-part-edit { width: 220px; }
-    .pe-note { margin: 8px 0 0; font-size: var(--text-xs); color: var(--text-secondary); font-family: var(--font-mono); line-height: 1.4; }
-    .pe-note:empty { display: none; }
-    .sch-item[data-ci]:not([data-ci="load"]) { cursor: pointer; }
-
-    /* ---- L-network matcher ---- */
-    .lmatch-panel { margin: 4px 0 8px; font-size: var(--text-xs); }
-    .lmatch-panel[hidden] { display: none; }
-    .lm-head { color: var(--text-secondary); margin: 0 0 6px; line-height: 1.4; }
-    .lm-sols { display: flex; flex-direction: column; gap: 6px; }
-    .lm-sol {
-      display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-      border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg);
-      padding: 6px 8px; cursor: pointer; color: var(--text-primary); font: inherit;
-    }
-    .lm-sol:hover, .lm-sol:focus-visible { border-color: var(--accent); }
-    .lm-sol__body { flex: 1; min-width: 0; }
-    .lm-sol__parts { font-weight: 600; }
-    .lm-sol__meta { color: var(--text-secondary); margin-top: 2px; }
-    .lm-sol__add { flex: none; color: var(--accent); font-weight: 700; }
-    .lm-best { color: var(--accent); font-weight: 600; }
-
-    /* ---- Target-circle edit fields (context menu) ---- */
-    .tgt-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-sm); }
-
-    /* ---- Display settings ---- */
-    .switch { display: flex; align-items: center; gap: var(--space-sm); cursor: pointer; font-size: var(--text-sm); user-select: none; margin-bottom: var(--space-md); }
-    .switch input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
-    .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
-    .swatch--z { background: #c0392b; }
-    .swatch--y { background: #2166ac; }
-    .swatch--q { background: #7c3aed; }
-
-    /* ---- Display options dropdown ---- */
-    .disp-dropdown { margin-top: var(--space-md); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-    .disp-dropdown > summary {
-      cursor: pointer; padding: 8px 10px; font-size: var(--text-sm); font-weight: 600;
-      color: var(--text-secondary); list-style: none; user-select: none;
-      display: flex; align-items: center; justify-content: space-between;
-    }
-    .disp-dropdown > summary::-webkit-details-marker { display: none; }
-    .disp-dropdown > summary::after { content: '▾'; font-size: 0.8em; transition: transform var(--transition-fast); }
-    .disp-dropdown[open] > summary::after { transform: rotate(180deg); }
-    .disp-dropdown > summary:hover { color: var(--accent); }
-    .disp-body { padding: 10px; border-top: 1px solid var(--border-light); }
-    .disp-body .switch:last-of-type { margin-bottom: var(--space-md); }
-
-    /* ---- Zc cursor tooltip ---- */
-    .zc-tip {
-      position: fixed;
-      z-index: 50;
-      display: none;
-      pointer-events: none;
-      background: #111;
-      color: #fff;
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-      padding: 4px 8px;
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-md);
-      white-space: nowrap;
-    }
-    .zc-tip small { color: rgba(255,255,255,0.7); }
-    .field-label { display: block; font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-xs); }
-    #opt-resolution { width: 100%; accent-color: var(--accent); cursor: pointer; }
-    #resolution-label { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); font-weight: 600; }
-
-    .back-link { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 500; white-space: nowrap; }
-    .back-link:hover { text-decoration: underline; }
-
-    /* ================= Touch and phones =================
-       Everything below only applies to touch screens and phone-sized windows;
-       the desktop layout above is unchanged. */
-
-    /* The chart handles every finger gesture itself (see ui/touch.js) */
-    #hover-canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-    button, summary, select, .comp-btn, .lm-sol { touch-action: manipulation; }
-
-    /* The first-run tip is worded for whichever pointer is in use */
-    .first-run-hint .for-touch { display: none; }
-    .touch-ui .first-run-hint .for-touch { display: block; }
-    .touch-ui .first-run-hint .for-mouse { display: none; }
-
-    .arm-cancel {
-      display: block; margin: 8px 0 0 auto; padding: 6px 14px;
-      border: 1px solid var(--accent); border-radius: var(--radius-sm);
-      background: var(--bg); color: var(--accent); font-weight: 600; font-size: var(--text-sm);
-    }
-
-    /* With a finger the chart menu and the part editor are a sheet along the
-       edge of the screen, never under the finger or over the part. */
-    .context-menu.sheet {
-      left: 0 !important; right: 0; top: auto !important; bottom: 0;
-      min-width: 0; max-height: 55vh; max-height: 55dvh;
-      border-radius: 16px 16px 0 0; border-bottom: none;
-      padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
-    }
-    .context-menu.sheet #cm-part-edit { width: auto; }
-    @media (orientation: landscape) {
-      .context-menu.sheet {
-        left: auto !important; top: 0 !important; width: min(380px, 50vw);
-        max-height: none; border-radius: 16px 0 0 16px; border-bottom: 1px solid var(--border); border-right: none;
-      }
-    }
-
-    /* The fade-in leaves a transform on the chart row, which would pin the
-       fixed placement banner to the row instead of the screen. */
-    @media (max-width: 600px), (pointer: coarse) {
-      .smith-top.fade-in { animation: none; opacity: 1; transform: none; }
-    }
-
-    @media (pointer: coarse) {
-      /* 16 px text keeps iOS from zooming the page when a field gets focus */
-      .field input, .field select, .context-menu input { font-size: 16px; }
-      .comp-btn, .btn-secondary, .btn-primary { min-height: 40px; }
-      .switch input { width: 22px; height: 22px; }
-    }
-
-    /* ---- Phone, portrait: the chart stays pinned under the site bar and the
-       controls scroll underneath it, so a part picked in the toolbar is
-       placed on a chart that is still on screen. ---- */
-    @media (max-width: 600px) {
-      .page-content { padding-top: calc(var(--nav-height) + var(--space-sm)); padding-bottom: var(--space-xl); }
-      .smith-page.container { padding: 0 var(--space-sm); }
-      .smith-header { margin-bottom: var(--space-sm); align-items: center; flex-wrap: nowrap; }
-      .smith-title { font-size: var(--text-lg); line-height: 1.2; }
-      .back-link { font-size: var(--text-sm); }
-      .smith-workspace, .smith-top { gap: var(--space-md); }
-      .build-col { gap: var(--space-md); }
-
-      .smith-top > .chart-card {
-        position: sticky; top: var(--nav-height); z-index: 20;
-        padding: 4px; border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-        margin: 0 calc(-1 * var(--space-sm));
-        border-left: none; border-right: none; border-top: none;
-      }
-      /* leave at least ~40% of the screen for the controls */
-      #chart-wrap { width: min(100%, 52vh); width: min(100%, 52svh); }
-
-      .panel { padding: var(--space-md); }
-      .parts-toolbar { padding: 8px; }
-      .tb-label { flex-basis: 62px; }
-      .field-grid { gap: var(--space-sm) var(--space-md); }
-
-      /* The placement banner floats at the bottom of the screen, where it can
-         be read while a finger is on the chart. */
-      .arm-hint.show {
-        position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom));
-        z-index: 60; margin: 0; padding: 10px 12px;
-        background: var(--bg-elevated); color: var(--text-primary);
-        border: 1px solid var(--accent); box-shadow: var(--shadow-lg);
-        font-size: var(--text-sm);
-      }
-      .arm-hint.show b { color: var(--accent); }
-      .hover-readout { min-width: 0; padding: 8px 10px; }
-    }
-
-    /* ---- Phone, landscape: chart and controls side by side, filling the
-       screen like the desktop layout (shared rules above), with a slimmer
-       site bar and no page title. ---- */
-    @media (orientation: landscape) and (max-height: 540px) and (min-width: 560px) and (pointer: coarse) {
-      :root { --nav-height: 44px; }
-      .nav__logo { font-size: var(--text-base); }
-      .page-content { padding-top: calc(var(--nav-height) + 6px); padding-bottom: 6px; }
-      .smith-header { display: none; }
-      .smith-page.container { padding: 0 max(var(--space-sm), env(safe-area-inset-right)) 0 max(var(--space-sm), env(safe-area-inset-left)); }
-      .smith-top { --panel-min: 260px; --gap: var(--space-sm); min-height: 200px; }
-      .smith-top > .chart-card { padding: 2px; }
-      .build-col { gap: var(--space-sm); }
-      .build-col > .panel { padding: var(--space-sm) var(--space-md); }
-      .arm-hint.show {
-        position: fixed; right: 8px; bottom: 8px; width: min(440px, 52vw); z-index: 60; margin: 0;
-        background: var(--bg-elevated); color: var(--text-primary);
-        border: 1px solid var(--accent); box-shadow: var(--shadow-lg);
-      }
-      .arm-hint.show b { color: var(--accent); }
-      /* too short to split the column: it scrolls as one */
-      .build-col { overflow-y: auto; overscroll-behavior: contain; }
-      .build-col > .panel { flex: none; overflow: visible; min-height: 0; }
-      .smith-circuit > .panel { max-height: none; overflow: visible; }
-    }
-  </style>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Smith Chart</title>
+  <meta name="description" content="Interactive Smith chart with a circuit builder: enter a load, add series/shunt L/C/R components, lines and stubs, and place them by moving along constant-R/G/X/B circles.">
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/app.css">
 </head>
 
 <body>
-  <!-- ====== Navigation ====== -->
-  <nav class="nav" id="main-nav"></nav>
+  <div class="app">
 
-  <!-- ====== Main content ====== -->
-  <main class="page-content">
-    <div class="container smith-page">
-
-      <div class="page-header smith-header fade-in">
-        <h1 class="page-header__title smith-title">Interactive Smith Chart Tool</h1>
-        <a href="https://neonphasor.github.io/blog/apps.html" class="back-link">&larr; Back to Apps</a>
+    <!-- ===== Command bar ===== -->
+    <header class="toolbar" role="toolbar" aria-label="Design">
+      <div class="tb-group">
+        <button type="button" class="tb-btn" id="tb-undo" disabled title="Undo (Ctrl+Z)">↶<span class="lbl-long"> Undo</span></button>
+        <button type="button" class="tb-btn" id="tb-redo" disabled title="Redo (Ctrl+Shift+Z)">↷<span class="lbl-long"> Redo</span></button>
+        <button type="button" class="tb-btn" id="tb-reset" disabled title="Remove every part">Reset</button>
       </div>
+      <span class="tb-sep" aria-hidden="true"></span>
+      <div class="tb-group">
+        <button type="button" class="tb-btn" id="btn-export-s1p" title="Save the network's input reflection as a .s1p file"><span class="lbl-long">Export </span>S1P</button>
+        <button type="button" class="tb-btn" id="btn-export-s2p" title="Save the network as a two-port .s2p file"><span class="lbl-long">Export </span>S2P</button>
+        <button type="button" class="tb-btn" id="btn-copy-link" title="The address bar always holds a link to this design"><span class="lbl-long">Copy </span>link</button>
+      </div>
+      <span class="tb-spacer"></span>
+      <button type="button" class="tb-btn tb-icon" id="theme-toggle" aria-label="Switch light/dark theme" title="Switch light/dark theme">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5"/>
+          <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+        </svg>
+      </button>
+    </header>
 
-      <div class="smith-workspace">
+    <main class="work">
 
-        <!-- ===== Chart + build controls (on top) ===== -->
-        <div class="smith-top fade-in fade-in-delay-1">
-
-          <!-- Chart -->
-          <div class="chart-card">
-            <div id="chart-wrap">
-              <canvas id="grid-canvas"></canvas>
-              <canvas id="hover-canvas"></canvas>
-            </div>
-          </div>
-
-          <!-- Build controls -->
-          <div class="build-col">
-            <div class="panel">
-              <p class="panel__title">Build network</p>
-              <div class="build-cols">
-              <div class="build-main">
-
-              <!-- Parts toolbar: the same parts as the right-click menu, always visible -->
-              <div class="parts-toolbar" id="parts-toolbar" role="toolbar" aria-label="Add a part">
-                <p class="parts-toolbar__title">Add part</p>
-                <div class="first-run-hint" id="first-run-hint" role="note">
-                  <p class="for-mouse">Pick a part, move over the chart and click to place it.
-                    Drag any dot to adjust it, or click a part to edit or delete it. Right-click the chart for more.</p>
-                  <p class="for-touch">Pick a part, then touch the chart and slide along the circle; lift to place it.
-                    Drag any dot to adjust it, tap a part to edit or delete it. Pinch to zoom, long-press for more.</p>
-                  <button type="button" class="first-run-hint__close" id="btn-dismiss-hint" aria-label="Dismiss tip">Got it</button>
-                </div>
-                <div class="tb-row">
-                  <span class="tb-label">Series</span>
-                  <div class="comp-btns">
-                    <button type="button" class="comp-btn" data-comp="sL" title="Series inductor (adds +jX)">L <small>+jX</small></button>
-                    <button type="button" class="comp-btn" data-comp="sC" title="Series capacitor (adds −jX)">C <small>−jX</small></button>
-                    <button type="button" class="comp-btn" data-comp="sR" title="Series resistor (adds +R)">R <small>+R</small></button>
-                  </div>
-                </div>
-                <div class="tb-row">
-                  <span class="tb-label">Shunt</span>
-                  <div class="comp-btns">
-                    <button type="button" class="comp-btn" data-comp="pL" title="Shunt inductor (adds −jB)">L <small>−jB</small></button>
-                    <button type="button" class="comp-btn" data-comp="pC" title="Shunt capacitor (adds +jB)">C <small>+jB</small></button>
-                    <button type="button" class="comp-btn" data-comp="pR" title="Shunt resistor (adds +G)">R <small>+G</small></button>
-                  </div>
-                </div>
-                <div class="tb-row">
-                  <span class="tb-label">Line</span>
-                  <div class="comp-btns">
-                    <button type="button" class="comp-btn" data-comp="line" title="Series transmission line (through)">Through</button>
-                  </div>
-                </div>
-                <div class="tb-row">
-                  <span class="tb-label">Shunt stub</span>
-                  <div class="comp-btns">
-                    <button type="button" class="comp-btn" data-comp="tpo" title="Shunt open stub">Open</button>
-                    <button type="button" class="comp-btn" data-comp="tps" title="Shunt short stub">Short</button>
-                  </div>
-                </div>
-                <div class="tb-row">
-                  <span class="tb-label">Series stub</span>
-                  <div class="comp-btns">
-                    <button type="button" class="comp-btn" data-comp="tso" title="Series open stub">Open</button>
-                    <button type="button" class="comp-btn" data-comp="tss" title="Series short stub">Short</button>
-                  </div>
-                </div>
-                <div class="tb-row">
-                  <span class="tb-label">Auto match</span>
-                  <div class="comp-btns">
-                    <button type="button" class="comp-btn" id="tb-lmatch" aria-expanded="false" aria-controls="lmatch-panel" title="List the L-networks that match the current point to Z₀">L-network</button>
-                  </div>
-                </div>
-                <div class="lmatch-panel" id="lmatch-panel" hidden></div>
-                <div class="tb-params">
-                  <div class="field">
-                    <label for="stub-zc">Line / stub Z<sub>c</sub></label>
-                    <div class="input-row"><input type="number" id="stub-zc" value="50" min="1" step="1"><span class="unit">Ω</span></div>
-                  </div>
-                  <div class="field">
-                    <label for="stub-eeff">ε<sub>eff</sub> (for length)</label>
-                    <div class="input-row"><input type="number" id="stub-eeff" value="1" min="1" step="0.1"></div>
-                  </div>
-                </div>
-                <div class="row-actions">
-                  <button type="button" class="btn-secondary" id="tb-undo" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
-                  <button type="button" class="btn-secondary" id="tb-redo" disabled title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
-                  <button type="button" class="btn-secondary" id="tb-reset" disabled title="Remove every part">Reset</button>
-                </div>
-              </div>
-              <div class="arm-hint" id="arm-hint"></div>
-              </div>
-              <div class="build-side">
-
-
-              <div class="field-grid">
-                <div class="field" style="grid-column: 1 / -1; margin-bottom: var(--space-sm);">
-                  <label for="sparam-file">Load S-Parameter (Touchstone)</label>
-                  <div class="input-row">
-                    <input type="file" id="sparam-file" accept=".s1p,.s2p,.s3p,.s4p,.s5p,.s6p,.snp,.ts" style="padding: 3px;">
-                    <button id="btn-clear-sparam" class="btn-secondary" style="flex: 0 0 auto; padding: 4px 8px; display: none;">Clear</button>
-                  </div>
-                  <p class="sparam-warning" id="sparam-warning" role="status"></p>
-                  <p class="sparam-warning" id="link-note" role="status"></p>
-                </div>
-                <div class="field" id="sparam-port-field" style="grid-column: 1 / -1; margin-bottom: var(--space-sm); display: none;">
-                  <label for="sparam-port">Match port</label>
-                  <div class="input-row"><select id="sparam-port"></select></div>
-                </div>
-                <div class="field">
-                  <label for="sparam-fmin">Trace Fmin</label>
-                  <div class="input-row">
-                    <input type="number" id="sparam-fmin" value="0" min="0" step="0.1">
-                    <span class="unit">GHz</span>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="sparam-fmax">Trace Fmax</label>
-                  <div class="input-row">
-                    <input type="number" id="sparam-fmax" value="10" min="0" step="0.1">
-                    <span class="unit">GHz</span>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="load-r">Load R</label>
-                  <div class="input-row"><input type="number" id="load-r" value="25" step="1"><span class="unit">Ω</span></div>
-                </div>
-                <div class="field">
-                  <label for="load-x">Load X</label>
-                  <div class="input-row"><input type="number" id="load-x" value="-30" step="1"><span class="unit">Ω</span></div>
-                </div>
-                <div class="field">
-                  <label for="opt-z0">Z₀</label>
-                  <div class="input-row"><input type="number" id="opt-z0" value="50" min="1" step="1"><span class="unit">Ω</span></div>
-                </div>
-                <div class="field">
-                  <label for="freq">Design Frequency</label>
-                  <div class="input-row">
-                    <input type="number" id="freq" value="2" min="0" step="0.1">
-                    <select id="freq-unit">
-                      <option value="1e3">kHz</option>
-                      <option value="1e6">MHz</option>
-                      <option value="1e9" selected>GHz</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-
-              <div class="row-actions" style="margin-top: var(--space-md);">
-                <button class="btn-secondary" id="btn-export-s1p" style="flex:1;">Export S1P</button>
-                <button class="btn-secondary" id="btn-export-s2p" style="flex:1;">Export S2P</button>
-                <button class="btn-secondary" id="btn-copy-link" style="flex:1;" title="The address bar always holds a link to this design">Copy link</button>
-              </div>
-
-              <details class="disp-dropdown" id="display-options">
-                <summary>Display options</summary>
-                <div class="disp-body">
-                  <label class="switch">
-                    <input type="checkbox" id="opt-readout" checked>
-                    Hover readout (follows cursor)
-                  </label>
-                  <label class="switch">
-                    <input type="checkbox" id="opt-impedance" checked>
-                    <span class="swatch swatch--z"></span> Impedance grid (r, x)
-                  </label>
-                  <label class="switch">
-                    <input type="checkbox" id="opt-admittance">
-                    <span class="swatch swatch--y"></span> Admittance grid (g, b)
-                  </label>
-                  <label class="switch">
-                    <input type="checkbox" id="opt-q">
-                    <span class="swatch swatch--q"></span> Constant-Q circles
-                  </label>
-
-                  <div style="margin-top: var(--space-md);">
-                    <label class="field-label" for="opt-resolution">Grid resolution — <span id="resolution-label">Standard</span></label>
-                    <input type="range" id="opt-resolution" min="1" max="5" step="1" value="2">
-                  </div>
-                </div>
-              </details>
-              </div>
-              </div>
-            </div>
-
-            <!-- ===== Circuit view and S11 plot (under the build panel) ===== -->
-            <div class="smith-circuit">
-              <details class="panel">
-                <summary class="panel__title">Circuit<span id="circuit-port-label"></span></summary>
-                <div class="circuit-view">
-                  <div class="schematic-wrap" id="schematic"></div>
-                  <div class="circuit-info">
-                    <div class="zin-summary" id="zin-summary"></div>
-                  </div>
-                </div>
-              </details>
-
-              <details class="panel" id="s11-panel">
-                <summary class="panel__title">S11 Plot (Cartesian)</summary>
-                <div style="width: 100%; overflow-x: auto;">
-                  <canvas id="s11-canvas" style="display: block; width: 100%; height: var(--s11-h, 250px); touch-action: none;"></canvas>
-                </div>
-              </details>
-            </div>
+      <!-- ===== Chart ===== -->
+      <section class="chart-area" aria-label="Smith chart">
+        <div class="chart-card">
+          <div id="chart-wrap">
+            <canvas id="grid-canvas"></canvas>
+            <canvas id="hover-canvas"></canvas>
           </div>
         </div>
+        <div class="first-run-hint" id="first-run-hint" role="note">
+          <p class="for-mouse">Pick a part in the palette, move over the chart and click to place it.
+            Drag any dot to adjust it, or click a part to edit or delete it. Right-click the chart for more.</p>
+          <p class="for-touch">Pick a part, then touch the chart and slide along the circle; lift to place it.
+            Drag any dot to adjust it, tap a part to edit or delete it. Pinch to zoom, long-press for more.</p>
+          <button type="button" class="first-run-hint__close" id="btn-dismiss-hint" aria-label="Dismiss tip">Got it</button>
+        </div>
+      </section>
 
+      <div class="docks">
+
+        <!-- ===== Part palette and tool settings (left dock) ===== -->
+        <aside class="dock dock--left" aria-label="Parts and display">
+          <section class="dock-sec">
+            <h2 class="sec-head">Parts</h2>
+            <div class="palette" id="parts-toolbar" role="toolbar" aria-label="Add a part">
+              <div class="pal-group">
+                <span class="pal-label">Series</span>
+                <div class="comp-btns">
+                  <button type="button" class="comp-btn" data-comp="sL" title="Series inductor (adds +jX)">L <small>+jX</small></button>
+                  <button type="button" class="comp-btn" data-comp="sC" title="Series capacitor (adds −jX)">C <small>−jX</small></button>
+                  <button type="button" class="comp-btn" data-comp="sR" title="Series resistor (adds +R)">R <small>+R</small></button>
+                </div>
+              </div>
+              <div class="pal-group">
+                <span class="pal-label">Shunt</span>
+                <div class="comp-btns">
+                  <button type="button" class="comp-btn" data-comp="pL" title="Shunt inductor (adds −jB)">L <small>−jB</small></button>
+                  <button type="button" class="comp-btn" data-comp="pC" title="Shunt capacitor (adds +jB)">C <small>+jB</small></button>
+                  <button type="button" class="comp-btn" data-comp="pR" title="Shunt resistor (adds +G)">R <small>+G</small></button>
+                </div>
+              </div>
+              <div class="pal-group">
+                <span class="pal-label">Line</span>
+                <div class="comp-btns">
+                  <button type="button" class="comp-btn" data-comp="line" title="Series transmission line (through)">Through</button>
+                </div>
+              </div>
+              <div class="pal-group">
+                <span class="pal-label">Shunt stub</span>
+                <div class="comp-btns">
+                  <button type="button" class="comp-btn" data-comp="tpo" title="Shunt open stub">Open</button>
+                  <button type="button" class="comp-btn" data-comp="tps" title="Shunt short stub">Short</button>
+                </div>
+              </div>
+              <div class="pal-group">
+                <span class="pal-label">Series stub</span>
+                <div class="comp-btns">
+                  <button type="button" class="comp-btn" data-comp="tso" title="Series open stub">Open</button>
+                  <button type="button" class="comp-btn" data-comp="tss" title="Series short stub">Short</button>
+                </div>
+              </div>
+              <div class="pal-group">
+                <span class="pal-label">Match</span>
+                <div class="comp-btns">
+                  <button type="button" class="comp-btn" id="tb-lmatch" aria-expanded="false" aria-controls="lmatch-panel" title="List the L-networks that match the current point to Z₀">L-network</button>
+                </div>
+              </div>
+            </div>
+            <div class="props props--stack">
+              <div class="field">
+                <label for="stub-zc">Line Z<sub>c</sub></label>
+                <div class="input-row"><input type="number" id="stub-zc" value="50" min="1" step="1"><span class="unit">Ω</span></div>
+              </div>
+              <div class="field">
+                <label for="stub-eeff">ε<sub>eff</sub></label>
+                <div class="input-row" title="Effective permittivity, used for physical line length"><input type="number" id="stub-eeff" value="1" min="1" step="0.1"><span class="unit"></span></div>
+              </div>
+            </div>
+          </section>
+
+          <details class="dock-sec" id="display-options" open>
+            <summary class="sec-head">Display</summary>
+            <div class="sec-body">
+              <label class="switch"><input type="checkbox" id="opt-readout" checked> Hover readout</label>
+              <label class="switch"><input type="checkbox" id="opt-impedance" checked><span class="swatch swatch--z"></span> Impedance (r, x)</label>
+              <label class="switch"><input type="checkbox" id="opt-admittance"><span class="swatch swatch--y"></span> Admittance (g, b)</label>
+              <label class="switch"><input type="checkbox" id="opt-q"><span class="swatch swatch--q"></span> Constant-Q</label>
+              <label class="field-label" for="opt-resolution">Grid: <span id="resolution-label">Standard</span></label>
+              <input type="range" id="opt-resolution" min="1" max="5" step="1" value="2">
+            </div>
+          </details>
+        </aside>
+
+        <!-- ===== Design properties and results (right dock) ===== -->
+        <aside class="dock dock--right" aria-label="Design and results">
+          <section class="dock-sec">
+            <h2 class="sec-head">Design</h2>
+            <div class="props">
+              <div class="field">
+                <label for="load-r">Load R</label>
+                <div class="input-row"><input type="number" id="load-r" value="25" step="1"><span class="unit">Ω</span></div>
+              </div>
+              <div class="field">
+                <label for="load-x">Load X</label>
+                <div class="input-row"><input type="number" id="load-x" value="-30" step="1"><span class="unit">Ω</span></div>
+              </div>
+              <div class="field">
+                <label for="opt-z0">Z₀</label>
+                <div class="input-row"><input type="number" id="opt-z0" value="50" min="1" step="1"><span class="unit">Ω</span></div>
+              </div>
+              <div class="field">
+                <label for="freq">Freq</label>
+                <div class="input-row">
+                  <input type="number" id="freq" value="2" min="0" step="0.1">
+                  <select id="freq-unit" aria-label="Frequency unit">
+                    <option value="1e3">kHz</option>
+                    <option value="1e6">MHz</option>
+                    <option value="1e9" selected>GHz</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="sparam-fmin" title="Sweep start for the S11 plot and traces">Fmin</label>
+                <div class="input-row"><input type="number" id="sparam-fmin" value="0" min="0" step="0.1"><span class="unit">GHz</span></div>
+              </div>
+              <div class="field">
+                <label for="sparam-fmax" title="Sweep stop">Fmax</label>
+                <div class="input-row"><input type="number" id="sparam-fmax" value="10" min="0" step="0.1"><span class="unit">GHz</span></div>
+              </div>
+            </div>
+            <div class="file-row">
+              <label class="file-label" for="sparam-file">Load (Touchstone)</label>
+              <input type="file" id="sparam-file" accept=".s1p,.s2p,.s3p,.s4p,.s5p,.s6p,.snp,.ts">
+              <button id="btn-clear-sparam" class="btn-secondary btn-sm" style="display: none;">Clear</button>
+            </div>
+            <div class="props" id="sparam-port-field" style="display: none;">
+              <div class="field">
+                <label for="sparam-port">Match port</label>
+                <div class="input-row"><select id="sparam-port"></select></div>
+              </div>
+            </div>
+            <p class="sparam-warning" id="sparam-warning" role="status"></p>
+            <p class="sparam-warning" id="link-note" role="status"></p>
+          </section>
+
+          <section class="dock-sec lmatch-sec" aria-label="L-network match">
+            <h2 class="sec-head">L-network match</h2>
+            <div class="lmatch-panel" id="lmatch-panel" hidden></div>
+          </section>
+
+          <details class="dock-sec" id="circuit-panel" open>
+            <summary class="sec-head">Circuit<span id="circuit-port-label"></span></summary>
+            <div class="circuit-view">
+              <div class="zin-summary" id="zin-summary"></div>
+              <div class="schematic-wrap" id="schematic"></div>
+            </div>
+          </details>
+
+          <details class="dock-sec s11-sec" id="s11-panel" open>
+            <summary class="sec-head">|S11| vs frequency</summary>
+            <div class="s11-wrap">
+              <canvas id="s11-canvas"></canvas>
+            </div>
+          </details>
+        </aside>
       </div>
+    </main>
 
-    </div>
-  </main>
+    <!-- ===== Status bar: placement prompts ===== -->
+    <footer class="statusbar">
+      <div class="arm-hint" id="arm-hint"></div>
+      <div class="status-idle"><span class="for-mouse">Pick a part, then click on the chart to place it · Right-click the chart for targets, stubs and view</span><span class="for-touch">Pick a part, then slide on the chart · Long-press for more</span></div>
+    </footer>
+  </div>
 
   <div class="zc-tip" id="zc-tip"></div>
 
@@ -944,13 +356,7 @@
     </dl>
   </div>
 
-  <footer class="footer">
-    <p class="footer__text">&copy; 2026 Random Thoughts of a Random Guy. Built with care.</p>
-  </footer>
-
-  <script src="js/nav.js"></script>
-  <script src="js/main.js"></script>
-  <script type="module" src="js/smith/main.js"></script>
+    <script type="module" src="js/smith/main.js"></script>
 </body>
 
 </html>

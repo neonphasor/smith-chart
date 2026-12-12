@@ -100,6 +100,15 @@ export async function runScenario(page, baseURL) {
     const size = b.width, R = size / 2 - 26;
     return { x: b.x + size / 2 + gre * R, y: b.y + size / 2 - gim * R };
   }
+  // Open a collapsible panel. A click on its summary would close it again
+  // where the layout shows it open from the start.
+  async function openPanel(id) {
+    await page.evaluate(function (id) {
+      const d = document.getElementById(id);
+      if (!d.open) d.open = true;
+      d.dispatchEvent(new Event('toggle'));
+    }, id);
+  }
   async function move(gre, gim) { const p = await at(gre, gim); await page.mouse.move(p.x, p.y); }
   async function rightClick(gre, gim) {
     const p = await at(gre, gim);
@@ -246,7 +255,7 @@ export async function runScenario(page, baseURL) {
   await exportBoth('after load drag');
 
   // ---- 4. display options ----
-  await page.click('#display-options > summary');
+  await openPanel('display-options');
   await page.check('#opt-admittance');
   await snap('admittance on');
   await page.check('#opt-q');
@@ -323,7 +332,7 @@ export async function runScenario(page, baseURL) {
 
   // ---- 8. S11 plot ----
   await place('sC', 0.1, -0.1);
-  await page.click('#s11-panel > summary');
+  await openPanel('s11-panel');
   await snap('s11 panel open');
   {
     await page.locator('#s11-canvas').scrollIntoViewIfNeeded();
