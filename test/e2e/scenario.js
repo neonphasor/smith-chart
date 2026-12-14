@@ -609,5 +609,35 @@ export async function runScenario(page, baseURL) {
     await page.click('#btn-clear-sparam');
   }
 
+  // matching optimizer: search the L-sections and Pi/T networks, preview one, add it
+  if (await page.locator('#tb-optimize').count() === 0) {
+    obs.push({ step: 'optimizer: not present in this version' });
+  } else {
+    const optInfo = function () {
+      const panel = document.getElementById('mo-panel');
+      return {
+        open: !panel.hidden,
+        status: document.getElementById('mo-status').textContent,
+        rows: Array.prototype.map.call(document.querySelectorAll('#mo-results .mo-row__main'), function (b) { return b.innerText.replace(/\s+/g, ' ').trim(); }),
+        hash: location.hash,
+      };
+    };
+    await page.goto(baseURL);
+    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+    await page.click('#tb-optimize');
+    await page.selectOption('#mo-max', '3');
+    await snap('optimizer open', optInfo);
+    await page.click('#mo-run');
+    await page.waitForFunction(function () { return document.getElementById('mo-run').textContent === 'Run' && document.querySelector('#mo-results .mo-row__main'); }, null, { timeout: 60000 });
+    await snap('optimizer results', optInfo);
+    await page.locator('#mo-results .mo-row__main').first().hover();
+    await snap('optimizer preview', optInfo);
+    await page.locator('#mo-results .mo-row__add').first().click();
+    await snap('optimizer added', optInfo);
+    await page.click('#tb-undo');
+    await page.click('#tb-optimize');
+    await snap('optimizer reopened after undo', optInfo);
+  }
+
   return { obs, pixels, exports: exportsSeen };
 }

@@ -37,7 +37,8 @@ export const S = {
   ctxTargetIndex: -1,            // marked circle the context menu was opened on
   ctxQIndex: -1,                 // Q circle the context menu was opened on
   editIndex: -1,                 // placed part open in the part editor
-  matchPreview: null,            // L-network solution being previewed: [{ id, dv }]
+  matchPreview: null,            // matcher/optimizer solution being previewed: [chain entries]
+  optBand: null,                 // optimizer band/limit on the |S11| plot: { fa, fb (Hz, NaN = none), db (limit line or null) }
   pointerOverCanvas: false,      // cursor genuinely on the chart (not the menu)
   touchInput: false,             // the last pointer was a finger (see touch.js)
   s11YMin: -40,                  // lower bound of the S11 plot, dB

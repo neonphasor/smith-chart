@@ -101,6 +101,7 @@
                 <span class="pal-label">Match</span>
                 <div class="comp-btns">
                   <button type="button" class="comp-btn" id="tb-lmatch" aria-expanded="false" aria-controls="lmatch-panel" title="List the L-networks that match the current point to Z₀">L-network</button>
+                  <button type="button" class="comp-btn" id="tb-optimize" aria-expanded="false" aria-controls="mo-panel" title="Search many matching topologies for the widest band or the best worst-case return loss">Optimize</button>
                 </div>
               </div>
             </div>
@@ -188,6 +189,34 @@
           <section class="dock-sec lmatch-sec" aria-label="L-network match">
             <h2 class="sec-head">L-network match</h2>
             <div class="lmatch-panel" id="lmatch-panel" hidden></div>
+          </section>
+
+          <section class="dock-sec mo-sec" aria-label="Matching optimizer">
+            <h2 class="sec-head">Matching optimizer<button type="button" class="sec-close" id="mo-close" aria-label="Close the optimizer" title="Close">×</button></h2>
+            <div class="mo-panel" id="mo-panel" hidden>
+              <div class="mo-form">
+                <label class="mo-f mo-f--goal"><span class="mo-lbl">Goal</span><select id="mo-goal" title="What to optimize">
+                  <option value="widest" selected>Widest band</option>
+                  <option value="band">Best RL in band</option>
+                </select></label>
+                <label class="mo-f mo-for-widest" title="Return loss the band must meet"><span class="mo-lbl">RL ≥</span><input type="number" id="mo-rl" value="10" min="0.5" step="0.5"><span class="unit">dB</span></label>
+                <label class="mo-f mo-for-band" title="Band start"><span class="mo-lbl">F1</span><input type="number" id="mo-f1" min="0" step="0.01"><span class="unit">GHz</span></label>
+                <label class="mo-f mo-for-band" title="Band stop"><span class="mo-lbl">F2</span><input type="number" id="mo-f2" min="0" step="0.01"><span class="unit">GHz</span></label>
+                <label class="mo-f" title="Most parts in one network"><span class="mo-lbl">Parts</span><select id="mo-max">
+                  <option value="2">≤ 2</option><option value="3">≤ 3</option><option value="4" selected>≤ 4</option><option value="5">≤ 5 (slow)</option><option value="6">≤ 6 (slower)</option>
+                </select></label>
+                <label class="mo-f" title="Ideal values, or L and C rounded to standard values"><span class="mo-lbl">Values</span><select id="mo-values">
+                  <option value="" selected>Ideal</option><option value="E24">E24</option><option value="E12">E12</option><option value="E6">E6</option>
+                </select></label>
+                <label class="switch" title="Series and shunt inductors and capacitors: L, Pi, T and ladders"><input type="checkbox" id="mo-lumped" checked> L/C</label>
+                <label class="switch" title="Lines and shunt stubs: single stub, line transformers"><input type="checkbox" id="mo-lines"> Lines</label>
+                <label class="mo-f mo-for-lines" title="Lowest line/stub Zc the optimizer may use"><span class="mo-lbl">Z<sub>c</sub> from</span><input type="number" id="mo-zcmin" value="20" min="1" step="1"></label>
+                <label class="mo-f mo-for-lines" title="Highest line/stub Zc the optimizer may use"><span class="mo-lbl">to</span><input type="number" id="mo-zcmax" value="120" min="1" step="1"><span class="unit">Ω</span></label>
+                <button type="button" class="btn-primary btn-sm" id="mo-run">Run</button>
+              </div>
+              <div class="mo-status" id="mo-status" role="status"></div>
+              <div class="mo-results" id="mo-results"></div>
+            </div>
           </section>
 
           <details class="dock-sec" id="circuit-panel" open>

@@ -58,7 +58,8 @@ export function drawChain() {
 
 export function drawSParamTrace() {
   S.sParamTracePts = [];
-  const isTransformed = S.comps.length > 0 || (S.armedId && S.preview);
+  const extra = S.matchPreview || [];
+  const isTransformed = S.comps.length > 0 || (S.armedId && S.preview) || extra.length > 0;
   const f_d = getFreq();
   const fmin = parseFloat(sparamFminIn.value) * 1e9 || 0;
   const fmaxIn = parseFloat(sparamFmaxIn.value) * 1e9;
@@ -118,6 +119,7 @@ export function drawSParamTrace() {
     if (S.armedId && S.preview) {
       zNorm = applyEntryAtFreq(zNorm, S.preview, dp.f, f_d);
     }
+    for (let i = 0; i < extra.length; i++) zNorm = applyEntryAtFreq(zNorm, extra[i], dp.f, f_d);
     const g = zToG(zNorm);
     gpts.push(g);
     const [px, py] = gToC(g.re, g.im);

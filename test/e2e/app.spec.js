@@ -157,4 +157,16 @@ test('full scripted session', async ({ page, baseURL }) => {
   expect(step('file re-imported').zin).toBe(step('link from file').zin);
   expect(step('file re-imported').inputs.loadDisabled).toBe(true);
   expect(step('file re-imported').linkNote).toBeNull();
+
+  // matching optimizer: results ranked best first, Add places the parts (one undo step), results survive undo
+  expect(step('optimizer open').open).toBe(true);
+  const optRes = step('optimizer results');
+  expect(optRes.status).toMatch(/Tried \d+ networks/);
+  expect(optRes.rows.length).toBeGreaterThanOrEqual(3);
+  const pcts = optRes.rows.map((r) => parseFloat((r.match(/(\d+(?:\.\d+)?)%/) || [])[1]));
+  for (let i = 1; i < pcts.length; i++) expect(pcts[i]).toBeLessThanOrEqual(pcts[i - 1]);
+  expect(step('optimizer added').open).toBe(false);
+  expect(step('optimizer added').hash).toMatch(/&p=/);
+  expect(step('optimizer reopened after undo').hash).not.toMatch(/&p=/);
+  expect(step('optimizer reopened after undo').rows).toEqual(optRes.rows);
 });

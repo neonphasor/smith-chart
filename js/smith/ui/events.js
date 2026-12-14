@@ -12,6 +12,7 @@ import { drawS11Plot } from './s11plot.js';
 import { buildPortOptions, setActivePort, syncLoad, updatePortUI } from './sparams.js';
 import { commit, designHash, redo, writeUrl, restoreFromUrl, restoreSnapshot, showLinkNote, takeSnapshot, undo } from './design.js';
 import { bindMatcher } from './matcher.js';
+import { bindOptimizer } from './optimizer.js';
 import { closeContextMenu, menuOpen, showMenuAt, showMenuSection } from './menu.js';
 import { bindPartEditor, deleteEditedPart, openPartEditor } from './parteditor.js';
 import { S, V, tolPx } from './state.js';
@@ -22,6 +23,7 @@ export function bindEvents() {
   // ---------- Events ----------
   bindPartEditor();
   bindMatcher();
+  bindOptimizer();
   bindTouch();
 
   document.addEventListener('click', function(e) {
