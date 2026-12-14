@@ -14,7 +14,7 @@ import { dismissHint } from './hint.js';
 import { refreshAll, setArmed } from './interaction.js';
 import { setMatcherOpen } from './matcher.js';
 import { renderOverlay } from './overlay.js';
-import { applyEntryAtFreq, compValue, getFreq, getZ0, loadZAtFreq } from './params.js';
+import { applyEntryAtFreq, compValue, getFreq, getLoadModel, getZ0, loadZAtFreq } from './params.js';
 import { S } from './state.js';
 
 const SHOW_MAX = 30;           // results listed in the "all variants" view
@@ -62,7 +62,7 @@ function syncForm() {
 
 // Everything the results depend on: when it changes, they are out of date.
 function inputsKey() {
-  return JSON.stringify([getZ0(), getFreq(), S.load, S.activePort, S.sParamName, S.sParamData ? S.sParamData.length : 0, S.comps]);
+  return JSON.stringify([getZ0(), getFreq(), getLoadModel(), S.load, S.activePort, S.sParamName, S.sParamData ? S.sParamData.length : 0, S.comps]);
 }
 
 function settings() {
@@ -214,14 +214,14 @@ export function renderOptimizer() {
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'mo-row__main';
-    const style = ladderStyle(r.topo.slots);
     const pct = r.band ? ((r.band.loOpen || r.band.hiOpen) ? '>' : '') + (r.width * 100).toFixed(r.width < 0.1 ? 1 : 0) + '%' : '—';
     main.innerHTML = '<span class="mo-rank"></span><span class="mo-topo"></span><span class="mo-num mo-bw"></span><span class="mo-num mo-worst"></span>' +
       '<span class="mo-vals"></span><span class="mo-band"></span>';
     main.querySelector('.mo-rank').textContent = String(i + 1);
-    main.querySelector('.mo-topo').textContent = r.topo.name + (style ? ' · ' + style : '');
+    const style2 = ladderStyle(r.parts.map(function (p) { return p.id; }));
+    main.querySelector('.mo-topo').textContent = (r.name || r.topo.name) + (style2 ? ' · ' + style2 : '');
     main.querySelector('.mo-vals').textContent = r.parts.map(partText).join(' → ');
-    main.title = r.topo.name + ': ' + topologyLabel(r.topo.slots) + '\n' + r.parts.map(partText).join(' → ');
+    main.title = (r.name || r.topo.name) + ': ' + topologyLabel(r.parts.map(function (p) { return p.id; })) + '\n' + r.parts.map(partText).join(' → ');
     main.querySelector('.mo-band').textContent = 'RL ≥ ' + last.rlDb + ' dB: ' + bandText(r, f0, last.rlDb) +
       (band ? ' · at f₀ ' + dbText(r.rhoF0) : '') + (r.snapped ? ' · ' + r.snapped + ' values' : '') +
       (r.redundant ? ' · no better than a network with fewer parts' : '');

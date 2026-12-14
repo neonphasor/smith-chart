@@ -2,7 +2,7 @@
 import { cDiv } from '../rf/complex.js';
 import { FREQ_UNITS, engFmt, fmtN } from '../rf/format.js';
 import { freqOutOfRange } from '../rf/touchstone.js';
-import { circuitPortLabel, loadRIn, loadXIn, sparamPortField, sparamPortSel, sparamWarning } from './dom.js';
+import { circuitPortLabel, loadRIn, loadXIn, sparamPortField, sparamPortSel, sparamWarning , loadModelSel } from './dom.js';
 import { clearTargetHot, refreshAll, setArmed } from './interaction.js';
 import { getFreq, getZ0, interpolateSParam } from './params.js';
 import { S } from './state.js';
@@ -38,6 +38,7 @@ export function syncLoad() {
       loadXIn.value = fmtN(zUnnorm.im);
       loadRIn.disabled = true;
       loadXIn.disabled = true;
+      if (loadModelSel) loadModelSel.disabled = true;
     }
   } else {
     const r = (parseFloat(loadRIn.value) || 0) / z0;
@@ -45,6 +46,7 @@ export function syncLoad() {
     S.load = { re: r, im: x };
     loadRIn.disabled = false;
     loadXIn.disabled = false;
+    if (loadModelSel) loadModelSel.disabled = false;
   }
 }
 

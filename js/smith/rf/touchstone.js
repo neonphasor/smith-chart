@@ -207,7 +207,19 @@ export function interpolateSParam(data, port, freq) {
 
 // Normalized (to z0) load impedance at frequency f: from the S-parameter data
 // (referenced to fileZ0) when a file is loaded, otherwise the fixed load.
-export function loadZAtFreq(f, data, port, fileZ0, z0, load) {
+// A typed-in load (normalized z at the design frequency f0) at frequency f.
+// model 'rlc': R in series with the inductor (X > 0) or capacitor (X < 0)
+// that gives X at f0, so the reactance scales as f/f0 or f0/f. 'fixed' (or
+// no design frequency): the same z at every frequency.
+export function modelLoadAtFreq(load, f, f0, model) {
+  if (model !== 'rlc' || !(f0 > 0) || load.im === 0) return { re: load.re, im: load.im };
+  if (!(f > 0)) return { re: load.re, im: load.im > 0 ? 0 : -1e12 };
+  return { re: load.re, im: load.im > 0 ? load.im * f / f0 : load.im * f0 / f };
+}
+
+// f0, model: the typed-in load's frequency model (see modelLoadAtFreq);
+// without them the typed-in load is the same at every frequency.
+export function loadZAtFreq(f, data, port, fileZ0, z0, load, f0, model) {
   if (data && data.length > 0) {
     const s11 = interpolateSParam(data, port, f);
     const num = { re: 1 + s11.re, im: s11.im };
@@ -216,7 +228,7 @@ export function loadZAtFreq(f, data, port, fileZ0, z0, load) {
     zUnnorm = { re: zUnnorm.re * fileZ0, im: zUnnorm.im * fileZ0 };
     return { re: zUnnorm.re / z0, im: zUnnorm.im / z0 };
   }
-  return { re: load.re, im: load.im };
+  return modelLoadAtFreq(load, f, f0, model);
 }
 
 // Serialize a frequency sweep as a 1-port Touchstone (.s1p) file, RI format.

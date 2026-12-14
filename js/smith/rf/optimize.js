@@ -79,7 +79,7 @@ export function topologyLabel(slots) {
 
 // "Low-pass" / "High-pass" for lumped ladders whose parts all agree, else ''
 export function ladderStyle(slots) {
-  if (!slots.every(function (s) { return LUMPED_LABEL[s]; })) return '';
+  if (slots.length < 2 || !slots.every(function (s) { return LUMPED_LABEL[s]; })) return '';
   if (slots.every(function (s) { return s === 'sL' || s === 'pC'; })) return 'Low-pass';
   if (slots.every(function (s) { return s === 'sC' || s === 'pL'; })) return 'High-pass';
   return '';
@@ -87,6 +87,7 @@ export function ladderStyle(slots) {
 
 // ---------- Parameters ----------
 const U_MIN = -7, U_MAX = 7;                       // log of a normalized value
+const IDLE_M = 0.01;                               // below this a lumped part does ~nothing
 const TH_MIN = 0.01, TH_MAX = Math.PI - 0.01;      // electrical length (rad)
 function sig(a) { return 1 / (1 + Math.exp(-a)); }
 function logit(p) { return Math.log(p / (1 - p)); }
@@ -335,7 +336,11 @@ export function optimizeTopology(topo, problem, known) {
 
   function finish(x, fa, fb) {
     const vals = decode(slots, x, ctx);
-    const parts = toEntries(slots, vals, problem.z0, problem.eeff);
+    // a part the search parked at a value that does next to nothing (a huge
+    // series C, a tiny shunt C, …) is left out: the network needs fewer parts
+    const parts = toEntries(slots, vals, problem.z0, problem.eeff).filter(function (p, i) {
+      return LUMPED_LABEL[slots[i]] ? vals[i].m > IDLE_M : vals[i].th > 0.02;
+    });
     const res = measure(topo, parts, problem, fa, fb);
     res.x = x;
     return res;
@@ -401,7 +406,8 @@ export function measure(topo, parts, problem, fa, fb) {
   const f0 = problem.f0;
   const rhoAt = rhoFunction(problem.zStart, parts, f0, problem.z0);
   const worst = worstOver(rhoAt, fa, fb, 201);
-  const span = Math.min(1, problem.fMax > 0 ? Math.max(0, problem.fMax / f0 - 1) : 1, problem.fMin > 0 ? Math.max(0, 1 - problem.fMin / f0) : 1);
+  // measured out to 4·f0 above (or the end of the data) and down to DC
+  const span = Math.min(3, problem.fMax > 0 ? Math.max(0, problem.fMax / f0 - 1) : 3);
   const band = matchBandwidth(rhoAt, f0, problem.rhoMax, { step: 0.002, span: Math.max(span, 0.002) });
   const width = band ? (band.fhi - band.flo) / f0 : 0;
   const score = problem.goal === 'band' ? -worst : width;
@@ -467,13 +473,25 @@ export function snapToSeries(result, problem, series) {
   return best;
 }
 
+// name of a network from its parts: "Single shunt L", "L-section", "Pi", …
+function partsName(parts) {
+  if (!parts.length) return 'No parts';
+  if (parts.length === 1) {
+    const c = COMPONENTS[parts[0].id];
+    return 'Single ' + (c.type === 'series' ? 'series ' : 'shunt ') + (c.line ? 'line' : c.stub ? 'stub' : c.kind);
+  }
+  if (parts.every(function (p) { return LUMPED_LABEL[p.id]; })) return ladderName(parts.length, parts[0].id[0] === 's');
+  return parts.length + '-part line network';
+}
+
 // The best result of each topology (by name: L-section, Pi, T, …, Single
 // stub (open), …), best first. `results` must already be sorted best first.
 export function bestPerTopology(results) {
   const seen = {};
   return results.filter(function (r) {
-    if (seen[r.topo.name]) return false;
-    seen[r.topo.name] = true;
+    const name = r.name || r.topo.name;
+    if (seen[name]) return false;
+    seen[name] = true;
     return true;
   });
 }
@@ -486,11 +504,23 @@ export function rankResults(results, goal) {
     if (a.feasible !== b.feasible) return a.feasible ? -1 : 1;
     return (b.score - a.score) || (a.parts.length - b.parts.length);
   });
+  // Bigger topologies can collapse onto smaller ones (a part parked at a value
+  // that does nothing is dropped). Keep one result per sequence of parts:
+  // the best, and the one that uses its whole topology on a tie.
+  const bySig = {};
   ok.forEach(function (r) {
+    const full = r.parts.length === r.topo.slots.length;
+    r.name = full ? r.topo.name : partsName(r.parts);
+    const sig = r.parts.map(function (p) { return p.id; }).join('-');
+    const k = bySig[sig];
+    if (!k || r.score > k.score + 1e-9 || (Math.abs(r.score - k.score) <= 1e-9 && full && k.parts.length < k.topo.slots.length)) bySig[sig] = r;
+  });
+  ok.forEach(function (r) {
+    r.duplicate = bySig[r.parts.map(function (p) { return p.id; }).join('-')] !== r;
     r.redundant = ok.some(function (k) {
       if (k === r || !k.feasible || k.parts.length >= r.parts.length) return false;
       return goal === 'band' ? (k.worst <= r.worst * 1.02) : (k.width >= r.width * 0.99);
     });
   });
-  return ok;
+  return ok.filter(function (r) { return !r.duplicate; });
 }

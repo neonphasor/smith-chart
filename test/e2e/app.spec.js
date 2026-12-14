@@ -124,17 +124,18 @@ test('full scripted session', async ({ page, baseURL }) => {
   expect(step('matcher open').matcher).toContain('Match the load (25.000 − j30.000 Ω) to Z0 = 50 Ω at 2.00 GHz');
   expect(step('matcher open').matcher.match(/Add/g).length).toBe(4);
   expect(step('matcher open').matcher).toContain('Series L 4.38 nH → Shunt C 1.59 pF');
-  expect(step('matcher open').matcher).toMatch(/Low-pass · −10 dB: 1\.31 GHz – 2\.48 GHz \(59%\)/);
+  // the typed load is R + C by default, so the band reflects the capacitor's reactance changing with frequency
+  expect(step('matcher open').matcher).toMatch(/Low-pass · −10 dB: 1\.61 GHz – 2\.36 GHz \(38%\)/);
   expect(step('matcher added').zin).toContain('VSWR 1.000:1');
   expect(step('matcher added').matcher).toBeNull();
 
   // clicking a node opens its editor without moving it; edits and deletes apply
   expect(step('part editor').zin).toBe(step('matcher added').zin);
-  expect(step('part editor').editor).toEqual({ title: 'Shunt inductor · part 1 from the load', value: '6.6409', unit: 'nH', note: 'Δb = −0.5991' });
-  expect(step('part edited').editor.note).toBe('Δb = −1.989');
+  expect(step('part editor').editor).toEqual({ title: 'Series inductor · part 1 from the load', value: '397.89', unit: 'pH', note: 'Δx = +0.1000' });
+  expect(step('part edited').editor.note).toBe('Δx = +0.0005');
   expect(step('part edited').zin).not.toBe(step('part editor').zin);
   expect(step('part deleted').editor).toBeNull();
-  expect(step('part deleted').hash).toMatch(/&p=sL:[\d.]+$/);
+  expect(step('part deleted').hash).toMatch(/&p=pL:-[\d.]+$/);
 
   // undo/redo walk back and forth through delete and edit, buttons and keys
   expect(step('undo delete').zin).toBe(step('part edited').zin);

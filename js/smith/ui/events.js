@@ -2,7 +2,7 @@
 import { dbToRho, gToZ, rhoToDb, rhoToVswr, vswrToRho } from '../rf/complex.js';
 import { parseTouchstone, toS1P, toS2P } from '../rf/touchstone.js';
 import { hitNode, traceAt } from './chain.js';
-import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnCopyLink, btnDeleteTarget, btnMarkTarget, btnQClose, btnRedo, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, schematic, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tbRedo, tbReset, tbUndo, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
+import { armHint, btnCancel, btnClearSparam, btnClearTargets, btnCopyLink, btnDeleteTarget, btnMarkTarget, btnQClose, btnRedo, btnReset, btnTargetClose, btnUndo, chkAdmit, chkImped, chkQ, chkReadout, compBtns, contextMenu, freqIn, freqUnit, hoverCanvas, loadModelSel, loadRIn, loadXIn, qValIn, readout, resLabel, resSlider, s11Canvas, s11Panel, schematic, sparamFileIn, sparamFmaxIn, sparamFminIn, sparamPortSel, stubEeffIn, stubZcIn, tbRedo, tbReset, tbUndo, tgtGammaIn, tgtRlIn, tgtVswrIn, wrap, z0Input } from './dom.js';
 import { RES_NAMES, drawGrid, parseQ, setQValue } from './grid.js';
 import { clearQHot, clearTargetHot, commitPreview, handleQDwell, handleTargetDwell, markedCircles, qUnderCursor, refreshAll, setArmed, setTargetRho, setTraceHot, targetAt } from './interaction.js';
 import { cancelScheduledRender, renderOverlay, scheduleRender } from './overlay.js';
@@ -525,6 +525,7 @@ export function bindEvents() {
   [loadRIn, loadXIn, z0Input, freqIn, freqUnit, sparamFminIn, sparamFmaxIn].forEach(function (inp) {
     inp.addEventListener('change', function () { commit(); });
   });
+  loadModelSel.addEventListener('change', function () { refreshAll(); commit(); });
   [stubZcIn, stubEeffIn].forEach(function (inp) {
     inp.addEventListener('input', function () { refreshAll(); });
     inp.addEventListener('change', function () { refreshAll(); });

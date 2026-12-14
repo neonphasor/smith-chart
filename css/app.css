@@ -589,3 +589,5 @@ button, summary, select, .comp-btn, .lm-sol { touch-action: manipulation; }
 
 /* the two matcher buttons share one palette row */
 #tb-lmatch, #tb-optimize { font-size: var(--fs-sm); padding: 0 2px; }
+.props .field.load-model-field { grid-column: 1 / -1; grid-template-columns: 44px minmax(0, 1fr); }
+.load-model-field select { font-family: var(--font-ui); }

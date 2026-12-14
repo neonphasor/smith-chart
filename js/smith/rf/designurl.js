@@ -10,6 +10,8 @@
 //            { id, dv, zc, eeff } for stubs, { id, theta, zc, eeff } for lines
 //   targets  matching-target circles as Γ points ({ re, im }; |Γ| is the radius)
 //   ts       name of the Touchstone file the load came from, or null
+//   loadModel 'rlc' (default: X from the L or C that gives it at f) or 'fixed'
+//            (the same R + jX at every frequency); written only when 'fixed'
 //
 // Parts keep their normalized values, so with the stored Z0 and frequency the
 // network comes back exactly as it was drawn.
@@ -66,6 +68,7 @@ export function encodeDesign(d) {
   if (d.parts.length) kv.push(['p', d.parts.map(encodePart).join(';')]);
   if (d.targets.length) kv.push(['t', d.targets.map(function (t) { return num(t.re) + ':' + num(t.im); }).join(';')]);
   if (d.ts) kv.push(['ts', encodeURIComponent(d.ts)]);
+  if (d.loadModel === 'fixed') kv.push(['lm', 'fixed']);
   return kv.map(function (p) { return p[0] + '=' + p[1]; }).join('&');
 }
 
@@ -117,6 +120,7 @@ export function decodeDesign(fragment) {
     z0: z0, f: f, unit: unit, zl: { r: zl[0], x: zl[1] },
     trace: { fmin: tr[0], fmax: tr[1] }, parts: parts, targets: targets,
     ts: m.ts || null,
+    loadModel: m.lm === 'fixed' ? 'fixed' : 'rlc',
   };
 }
 

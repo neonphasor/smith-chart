@@ -14,6 +14,7 @@ export const resLabel  = document.getElementById('resolution-label');
 export const z0Input   = document.getElementById('opt-z0');
 export const loadRIn   = document.getElementById('load-r');
 export const loadXIn   = document.getElementById('load-x');
+export const loadModelSel = document.getElementById('load-model');
 export const freqIn    = document.getElementById('freq');
 export const freqUnit  = document.getElementById('freq-unit');
 export const sparamFileIn = document.getElementById('sparam-file');
