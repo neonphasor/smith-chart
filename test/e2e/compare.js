@@ -50,7 +50,7 @@ try {
 
 let diffs = 0;
 function cmp(label, x, y) {
-  const sx = JSON.stringify(x), sy = JSON.stringify(y);
+  const sx = String(JSON.stringify(x)), sy = String(JSON.stringify(y));
   if (sx !== sy) { diffs++; console.log('DIFF ' + label + '\n  A: ' + sx.slice(0, 600) + '\n  B: ' + sy.slice(0, 600)); }
 }
 cmp('step count', a.obs.length, b.obs.length);

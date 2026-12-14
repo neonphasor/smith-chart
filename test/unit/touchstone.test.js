@@ -175,3 +175,15 @@ test('design frequency outside the file range is detected', () => {
   assert.deepEqual(freqOutOfRange(data, 4e9), { fmin: 1e9, fmax: 3e9 });
   assert.equal(freqOutOfRange(null, 4e9), null);
 });
+
+test('typed-in load model: R + L/C scales X with frequency, fixed does not', async () => {
+  const { modelLoadAtFreq, loadZAtFreq } = await import('../../js/smith/rf/touchstone.js');
+  const cap = { re: 0.5, im: -0.6 }, ind = { re: 0.5, im: 0.8 };
+  assert.deepEqual(modelLoadAtFreq(cap, 4e9, 2e9, 'rlc'), { re: 0.5, im: -0.3 });   // C: X ∝ 1/f
+  assert.deepEqual(modelLoadAtFreq(ind, 4e9, 2e9, 'rlc'), { re: 0.5, im: 1.6 });    // L: X ∝ f
+  assert.deepEqual(modelLoadAtFreq(cap, 4e9, 2e9, 'fixed'), cap);
+  assert.deepEqual(modelLoadAtFreq(cap, 4e9, 0, 'rlc'), cap);                     // no design frequency
+  assert.deepEqual(modelLoadAtFreq({ re: 2, im: 0 }, 4e9, 2e9, 'rlc'), { re: 2, im: 0 });
+  assert.deepEqual(loadZAtFreq(1e9, null, 0, 50, 50, cap, 2e9, 'rlc'), { re: 0.5, im: -1.2 });
+  assert.deepEqual(loadZAtFreq(1e9, null, 0, 50, 50, cap), cap);                  // old signature: fixed
+});

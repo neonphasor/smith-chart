@@ -96,6 +96,25 @@ export function drawS11Plot() {
   s11Ctx.beginPath();
   s11Ctx.rect(pad.left, pad.top, wPlot, hPlot);
   s11Ctx.clip();
+
+  // optimizer: the band being matched (shaded) and the return-loss limit (dashed)
+  if (S.optBand) {
+    const b = S.optBand;
+    if (b.fb > b.fa) {
+      s11Ctx.fillStyle = 'rgba(42,124,111,0.12)';
+      s11Ctx.fillRect(mapX(b.fa), pad.top, mapX(b.fb) - mapX(b.fa), hPlot);
+    }
+    if (b.db != null && isFinite(b.db)) {
+      s11Ctx.strokeStyle = COL.preview;
+      s11Ctx.lineWidth = 1;
+      s11Ctx.setLineDash([4, 3]);
+      s11Ctx.beginPath();
+      s11Ctx.moveTo(pad.left, mapY(b.db));
+      s11Ctx.lineTo(w - pad.right, mapY(b.db));
+      s11Ctx.stroke();
+      s11Ctx.setLineDash([]);
+    }
+  }
   
   s11Ctx.beginPath();
   s11Ctx.strokeStyle = '#c0392b';

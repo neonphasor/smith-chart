@@ -12,7 +12,7 @@
 // safe to call liberally.
 import { COMPONENTS } from '../rf/components.js';
 import { FREQ_UNIT_NAMES, decodeDesign, encodeDesign } from '../rf/designurl.js';
-import { btnClearSparam, btnRedo, btnUndo, freqIn, freqUnit, linkNote, loadRIn, loadXIn, sparamFileIn, sparamFmaxIn, sparamFminIn, tbRedo, tbUndo, z0Input } from './dom.js';
+import { btnClearSparam, loadModelSel, btnRedo, btnUndo, freqIn, freqUnit, linkNote, loadRIn, loadXIn, sparamFileIn, sparamFmaxIn, sparamFminIn, tbRedo, tbUndo, z0Input } from './dom.js';
 import { clearTargetHot, refreshAll, setArmed } from './interaction.js';
 import { getZ0 } from './params.js';
 import { buildPortOptions, syncLoad, updatePortUI } from './sparams.js';
@@ -44,6 +44,7 @@ export function takeSnapshot() {
       loadR: loadRIn.value, loadX: loadXIn.value, z0: z0Input.value,
       freq: freqIn.value, freqUnit: freqUnit.value,
       fmin: sparamFminIn.value, fmax: sparamFmaxIn.value,
+      loadModel: loadModelSel.value,
     },
     sp: sp,
     activePort: S.activePort,
@@ -53,7 +54,7 @@ export function takeSnapshot() {
   // What counts as "changed": the load fields are read back from the file
   // while one is loaded, and switching ports alone is not an edit.
   const inputs = Object.assign({}, snap.inputs);
-  if (sp) { delete inputs.loadR; delete inputs.loadX; }
+  if (sp) { delete inputs.loadR; delete inputs.loadX; delete inputs.loadModel; }
   snap.key = JSON.stringify([inputs, dataId(sp && sp.data), snap.compsByPort, snap.markedByPort]);
   return snap;
 }
@@ -65,6 +66,7 @@ export function restoreSnapshot(snap, port) {
   loadRIn.value = i.loadR; loadXIn.value = i.loadX; z0Input.value = i.z0;
   freqIn.value = i.freq; freqUnit.value = i.freqUnit;
   sparamFminIn.value = i.fmin; sparamFmaxIn.value = i.fmax;
+  loadModelSel.value = i.loadModel || 'rlc';
 
   if (snap.sp) {
     S.sParamData = snap.sp.data; S.sParamZ0 = snap.sp.z0;
@@ -154,6 +156,7 @@ export function currentDesign() {
     parts: S.comps.filter(function (p) { return COMPONENTS[p.id]; }),
     targets: (S.markedByPort[S.activePort] || []),
     ts: S.sParamData ? (S.sParamName || 'file') : null,
+    loadModel: S.sParamData ? 'fixed' : loadModelSel.value,
   };
 }
 
@@ -173,6 +176,7 @@ function applyDesign(d) {
       loadR: String(round(d.zl.r)), loadX: String(round(d.zl.x)), z0: String(d.z0),
       freq: String(d.f), freqUnit: UNIT_OPTION[d.unit],
       fmin: String(d.trace.fmin), fmax: isFinite(d.trace.fmax) ? String(d.trace.fmax) : '',
+      loadModel: d.loadModel,
     },
     sp: null,
     activePort: 0,

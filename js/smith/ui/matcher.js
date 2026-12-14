@@ -12,6 +12,7 @@ import { commit } from './design.js';
 import { lmatchPanel, tbLMatch } from './dom.js';
 import { dismissHint } from './hint.js';
 import { refreshAll, setArmed } from './interaction.js';
+import { setOptimizerOpen } from './optimizer.js';
 import { renderOverlay } from './overlay.js';
 import { applyEntryAtFreq, compValue, getFreq, getZ0, loadZAtFreq } from './params.js';
 import { S } from './state.js';
@@ -26,7 +27,7 @@ export function setMatcherOpen(open) {
   lmatchPanel.hidden = !open;
   tbLMatch.classList.toggle('active', open);
   tbLMatch.setAttribute('aria-expanded', String(open));
-  if (open) { setArmed(null); renderMatcher(); }
+  if (open) { setArmed(null); setOptimizerOpen(false); renderMatcher(); }
   else if (S.matchPreview) { S.matchPreview = null; renderOverlay(S.lastMouse); }
 }
 

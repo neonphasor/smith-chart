@@ -519,3 +519,75 @@ button, summary, select, .comp-btn, .lm-sol { touch-action: manipulation; }
     font-size: var(--fs); line-height: 1.4;
   }
 }
+
+/* ---------- Matching optimizer (right dock) ---------- */
+.mo-sec:has(> #mo-panel[hidden]) { display: none; }
+.mo-sec > .sec-head { justify-content: space-between; }
+.sec-close {
+  width: 16px; height: 16px; padding: 0; border: 0; background: transparent;
+  color: var(--text-2); font-size: 14px; line-height: 14px; cursor: pointer;
+}
+.sec-close:hover { color: var(--text); }
+.mo-panel[hidden] { display: none; }
+.mo-panel { font-size: var(--fs-sm); display: flex; flex-direction: column; min-height: 0; }
+.mo-form { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 5px 8px 3px; }
+.mo-form [hidden] { display: none !important; }
+.mo-f { display: inline-flex; align-items: center; gap: 3px; }
+.mo-lbl { color: var(--text-2); white-space: nowrap; }
+.mo-f input, .mo-f select {
+  height: 22px; padding: 0 3px; border: 1px solid var(--border); border-radius: 2px;
+  background: var(--raised); color: var(--text); font-size: var(--fs-sm);
+}
+.mo-f input { width: 52px; font-family: var(--font-mono); }
+.mo-f input:focus, .mo-f select:focus { outline: none; border-color: var(--accent); }
+.mo-form .switch { padding: 0; }
+#mo-run { min-width: 52px; }
+.mo-status { padding: 0 8px 3px; color: var(--text-2); min-height: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-status:empty { display: none; }
+.mo-results { padding: 0 8px 6px; }
+.mo-results--stale .mo-row:not(.mo-row--head) { opacity: 0.5; }
+.mo-note { color: var(--text-3); margin: 4px 0 0; line-height: 1.4; }
+.mo-note--warn { color: var(--warn-text); background: var(--warn-bg); padding: 3px 5px; margin: 0 0 4px; }
+.mo-row { display: flex; align-items: stretch; gap: 2px; margin-bottom: 2px; }
+.mo-row--head { display: grid; grid-template-columns: 14px minmax(0, 1fr) 54px 50px 34px; gap: 4px; padding: 0 6px; color: var(--text-3); font-size: 10px; }
+.mo-row--head span:nth-child(3), .mo-row--head span:nth-child(4) { text-align: right; }
+.mo-row__main {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 14px minmax(0, 1fr) 54px 50px; gap: 0 4px;
+  align-items: baseline; text-align: left; padding: 3px 6px;
+  border: 1px solid var(--border-soft); border-radius: 2px; background: var(--raised);
+  color: var(--text); font: inherit; cursor: pointer;
+}
+.mo-row__main:hover, .mo-row__main:focus-visible { border-color: var(--accent); }
+.mo-row--sel .mo-row__main { border-color: var(--accent); box-shadow: inset 2px 0 0 var(--accent); }
+.mo-row--weak .mo-row__main { color: var(--text-3); }
+.mo-row--weak .mo-bw { color: var(--text-3); }
+.mo-toggle { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.mo-rank { color: var(--text-3); font-family: var(--font-mono); grid-row: span 3; }
+.mo-vals, .mo-band { grid-column: 2 / -1; min-width: 0; }
+.mo-topo { font-weight: 600; }
+.mo-vals { font-family: var(--font-mono); font-size: 10.5px; color: var(--text); overflow-wrap: anywhere; }
+.mo-band { color: var(--text-2); font-size: 10.5px; }
+.mo-topo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+.mo-bw { font-weight: 700; color: var(--accent); }
+.mo-row__add {
+  flex: none; width: 34px; border: 1px solid var(--border-soft); border-radius: 2px;
+  background: var(--raised); color: var(--accent); font-weight: 700; font-size: var(--fs-sm); cursor: pointer;
+}
+.mo-row__add:hover { border-color: var(--accent); }
+.touch-ui .mo-row__add { width: 44px; }
+
+/* While the optimizer is open it takes the circuit's place in the dock;
+   the |S11| plot stays to show the previewed result. */
+@media (min-width: 861px) {
+  .dock--right:has(#mo-panel:not([hidden])) #circuit-panel { display: none; }
+  .dock--right:has(#mo-panel:not([hidden])) > .mo-sec { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .dock--right:has(#mo-panel:not([hidden])) > .mo-sec > .mo-panel { flex: 1 1 auto; min-height: 0; }
+  .dock--right:has(#mo-panel:not([hidden])) .mo-results { flex: 1 1 auto; min-height: 60px; overflow-y: auto; }
+  .dock--right:has(#mo-panel:not([hidden])) > #s11-panel[open] { min-height: 110px; }
+}
+
+/* the two matcher buttons share one palette row */
+#tb-lmatch, #tb-optimize { font-size: var(--fs-sm); padding: 0 2px; }
+.props .field.load-model-field { grid-column: 1 / -1; grid-template-columns: 44px minmax(0, 1fr); }
+.load-model-field select { font-family: var(--font-ui); }

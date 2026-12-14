@@ -14,6 +14,7 @@ export const resLabel  = document.getElementById('resolution-label');
 export const z0Input   = document.getElementById('opt-z0');
 export const loadRIn   = document.getElementById('load-r');
 export const loadXIn   = document.getElementById('load-x');
+export const loadModelSel = document.getElementById('load-model');
 export const freqIn    = document.getElementById('freq');
 export const freqUnit  = document.getElementById('freq-unit');
 export const sparamFileIn = document.getElementById('sparam-file');
@@ -55,7 +56,7 @@ export const tgtGammaIn = document.getElementById('tgt-gamma');
 export const tgtVswrIn  = document.getElementById('tgt-vswr');
 export const tgtRlIn    = document.getElementById('tgt-rl');
 export const btnDeleteTarget = document.getElementById('btn-delete-target');
-export const compBtns  = Array.prototype.slice.call(document.querySelectorAll('.comp-btn'));
+export const compBtns  = Array.prototype.slice.call(document.querySelectorAll('.comp-btn[data-comp]'));
 
 export const readout = {
   box:  document.getElementById('hover-readout'),
@@ -97,3 +98,21 @@ export const btnPartClose = document.getElementById('btn-part-close');
 // L-network matcher
 export const tbLMatch    = document.getElementById('tb-lmatch');
 export const lmatchPanel = document.getElementById('lmatch-panel');
+
+// matching optimizer
+export const tbOptimize = document.getElementById('tb-optimize');
+export const moPanel    = document.getElementById('mo-panel');
+export const moClose    = document.getElementById('mo-close');
+export const moGoal     = document.getElementById('mo-goal');
+export const moRl       = document.getElementById('mo-rl');
+export const moF1       = document.getElementById('mo-f1');
+export const moF2       = document.getElementById('mo-f2');
+export const moMax      = document.getElementById('mo-max');
+export const moValues   = document.getElementById('mo-values');
+export const moLumped   = document.getElementById('mo-lumped');
+export const moLines    = document.getElementById('mo-lines');
+export const moZcMin    = document.getElementById('mo-zcmin');
+export const moZcMax    = document.getElementById('mo-zcmax');
+export const moRun      = document.getElementById('mo-run');
+export const moStatus   = document.getElementById('mo-status');
+export const moResults  = document.getElementById('mo-results');

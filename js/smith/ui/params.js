@@ -5,7 +5,7 @@ import * as comp from '../rf/components.js';
 import * as net from '../rf/network.js';
 import * as ts from '../rf/touchstone.js';
 import { compValue as compValueRaw } from '../rf/format.js';
-import { freqIn, freqUnit, sparamFmaxIn, sparamFminIn, stubEeffIn, stubZcIn, z0Input } from './dom.js';
+import { freqIn, freqUnit, loadModelSel, sparamFmaxIn, sparamFminIn, stubEeffIn, stubZcIn, z0Input } from './dom.js';
 import { S } from './state.js';
 import { cToG } from './view.js';
 
@@ -36,7 +36,8 @@ export function compValue(c, dv, inst) {
 // ---------- S-parameter data of the active port ----------
 export function portRefl(dp) { return ts.portRefl(dp, S.activePort); }
 export function interpolateSParam(freq) { return ts.interpolateSParam(S.sParamData, S.activePort, freq); }
-export function loadZAtFreq(f) { return ts.loadZAtFreq(f, S.sParamData, S.activePort, S.sParamZ0, getZ0(), S.load); }
+export function getLoadModel() { return loadModelSel ? loadModelSel.value : 'fixed'; }
+export function loadZAtFreq(f) { return ts.loadZAtFreq(f, S.sParamData, S.activePort, S.sParamZ0, getZ0(), S.load, getFreq(), getLoadModel()); }
 
 // ---------- Export sweeps ----------
 export function sweepFrequencies() {

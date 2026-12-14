@@ -61,3 +61,13 @@ test('stub length converts both ways', () => {
     }
   }
 });
+
+test('load model: written only when fixed, links without it read as R + L/C', () => {
+  const base = { z0: 50, f: 2, unit: 'GHz', zl: { r: 25, x: -30 }, trace: { fmin: 0, fmax: 10 }, parts: [], targets: [], ts: null };
+  const fixed = encodeDesign({ ...base, loadModel: 'fixed' });
+  assert.match(fixed, /&lm=fixed/);
+  assert.equal(decodeDesign(fixed).loadModel, 'fixed');
+  const rlc = encodeDesign({ ...base, loadModel: 'rlc' });
+  assert.doesNotMatch(rlc, /lm=/);
+  assert.equal(decodeDesign(rlc).loadModel, 'rlc');
+});

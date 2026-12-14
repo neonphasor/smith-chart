@@ -9,6 +9,7 @@ import { renderCircuitInfo, renderSchematic, setSchematicHot } from './schematic
 import { commit, updateHistoryButtons } from './design.js';
 import { dismissHint } from './hint.js';
 import { renderMatcher } from './matcher.js';
+import { renderOptimizer } from './optimizer.js';
 import { S, V, tolPx } from './state.js';
 import { cToG } from './view.js';
 
@@ -17,6 +18,7 @@ export function refreshAll() {
   renderCircuitInfo();
   renderOverlay(null);
   renderMatcher();
+  renderOptimizer();
   updateHistoryButtons();
 }
 

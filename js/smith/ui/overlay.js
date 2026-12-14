@@ -5,7 +5,7 @@ import { cplx, engFmt, fmtN, fmtZc } from '../rf/format.js';
 import { currentZ, pathEntry, pathGamma, pathLine, prefixNode } from './chain.js';
 import { armHint, chkQ, freqIn, freqUnit, hctx, hoverCanvas, loadRIn, loadXIn, sparamFmaxIn, sparamFminIn } from './dom.js';
 import { clipUnit, gArc, parseQ } from './grid.js';
-import { applyEntry, applyEntryAtFreq, compUsesZc, compValue, currentStubParams, getFreq, getZ0, portRefl, solveParam } from './params.js';
+import { applyEntry, applyEntryAtFreq, compUsesZc, compValue, currentStubParams, getFreq, getLoadModel, getZ0, loadZAtFreq, portRefl, solveParam } from './params.js';
 import { updateArmHint, updateReadout } from './readout.js';
 import { drawS11Plot } from './s11plot.js';
 import { renderCircuitInfo, renderSchematic } from './schematic.js';
@@ -58,7 +58,8 @@ export function drawChain() {
 
 export function drawSParamTrace() {
   S.sParamTracePts = [];
-  const isTransformed = S.comps.length > 0 || (S.armedId && S.preview);
+  const extra = S.matchPreview || [];
+  const isTransformed = S.comps.length > 0 || (S.armedId && S.preview) || extra.length > 0;
   const f_d = getFreq();
   const fmin = parseFloat(sparamFminIn.value) * 1e9 || 0;
   const fmaxIn = parseFloat(sparamFmaxIn.value) * 1e9;
@@ -94,7 +95,7 @@ export function drawSParamTrace() {
     let rawPx, rawPy;
     
     if (dp.isSynthetic) {
-      zNorm = { re: S.load.re, im: S.load.im };
+      zNorm = loadZAtFreq(dp.f);
       rawG = zToG(zNorm);
       const pt = gToC(rawG.re, rawG.im);
       rawPx = pt[0]; rawPy = pt[1];
@@ -110,7 +111,7 @@ export function drawSParamTrace() {
       rawPx = pt[0]; rawPy = pt[1];
     }
     
-    if (isTransformed && !dp.isSynthetic) rawGpts.push(rawG);
+    if (isTransformed && (!dp.isSynthetic || getLoadModel() === 'rlc')) rawGpts.push(rawG);
 
     for (let i = 0; i < S.comps.length; i++) {
       zNorm = applyEntryAtFreq(zNorm, S.comps[i], dp.f, f_d);
@@ -118,6 +119,7 @@ export function drawSParamTrace() {
     if (S.armedId && S.preview) {
       zNorm = applyEntryAtFreq(zNorm, S.preview, dp.f, f_d);
     }
+    for (let i = 0; i < extra.length; i++) zNorm = applyEntryAtFreq(zNorm, extra[i], dp.f, f_d);
     const g = zToG(zNorm);
     gpts.push(g);
     const [px, py] = gToC(g.re, g.im);
